@@ -94,3 +94,15 @@ O bloco SQL concluiu sem erro e toda a massa sintética foi revertida. Leitura a
 - Flags comerciais da Vercel continuam desligadas. Banco pronto não significa fluxo de pagamento homologado.
 - Não foi feita alteração no conteúdo de tabelas existentes de outros produtos.
 - **Ainda pendente**: testar cenários integrados com API Orders (sem pagamento real), idempotência de webhooks, conferência da versão jurídica do contrato e validação via UI/Access, após deploy disponível.
+
+## HOM-CFISCAL-DB-002 | Testes negativos diretamente no Access (02/12/2026)
+Executado `tests/database/cfiscal-commercial-rollback.sql` no banco central já existente, em `BEGIN/ROLLBACK`, sem criar contas ou banco do CFiscal. SQL concluído sem erro.
+- ID de Order divergente → recusado `cfiscal_order_mismatch`.
+- Remoção temporária de vínculo ativo (dentro do rollback) → recusado `cfiscal_membership_inactive`.
+- Inserção de período com 169h → recusada pela constraint de duração exata.
+- Ativação de Order sintética com aceite sintético marcado `ARCHIVED` → licença com 168h exatas, uma por pedido.
+- Reembolso sintético → licença `REVOKED`.
+- A verificação de permissões confirma RLS `true` nas 5 tabelas; `anon` e `authenticated` não possuem `SELECT`; `service_role` possui `SELECT`.
+- **Atenção:** os testes chamam a função de finalização diretamente para simular uma confirmação financeira. **Não provam** operação real da API Orders, pagamento, recebimento de Webhook ou legitimidade jurídica do aceite.
+- **Pendências comerciais relevantes:** cobrança real ou de teste com credenciais homologadas, assinatura de webhook de produção/teste, validação da conta vendedora, texto de termos versionado, processamento de contestação/chargeback e coerência da programação de períodos futuros se uma licença anterior for reembolsada.
+- As flags continuam desativadas; instalação do schema não é autorização de cobrança.
