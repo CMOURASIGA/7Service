@@ -51,3 +51,11 @@ Data: 02/12/2026 | Conta proprietária: `contactconsultservices@gmail.com`
 - A gravação local de arquivo técnico pelo Apps Script foi validada pelo proprietário; ainda não foi homologado o POST assinado a partir do Access.
 - Pendente: configurar `CFISCAL_GOOGLE_ARCHIVE_SECRET` na Vercel com o valor existente em Propriedades do Script, sem enviar a terceiros.
 - Não habilitar `CFISCAL_ARCHIVE_ENABLED` nem `CFISCAL_CHECKOUT_ENABLED` antes de executar teste de integração e homologação do banco isolado.
+
+## Reteste pós-cadastro do segredo (02/12/2026)
+- `CFISCAL_GOOGLE_ARCHIVE_SECRET`: encontrada na Vercel, Preview. Comprimento mínimo 32 caracteres confirmado sem divulgar valor.
+- `CFISCAL_GOOGLE_ARCHIVE_URL`: encontrada na Vercel, Preview / `develop`.
+- Código `integrations/cfiscal-drive-archive/Code.gs`: adicionar a função `validarArquivamentoAssinadoCfiscal` e executar **no editor** da conta `contactconsultservices@gmail.com`. A função cria comprovante sintético, testa HMAC, SHA256, idempotência, rejeição de assinatura inválida e envia o arquivo criado à lixeira.
+- Saída esperada: `APROVADO: gravação, hash SHA256, assinatura HMAC, duplicidade e recusa de assinatura inválida.`
+- Este teste **não confirma ainda** o transporte HTTP Vercel -> Apps Script nem igualdade da chave entre os dois ambientes. Validá-los depois por fluxo autenticado do Access, utilizando banco staging.
+- Desabilitados por padrão: `CFISCAL_ARCHIVE_ENABLED`, `CFISCAL_CHECKOUT_ENABLED`. Não ativar pagamentos até testes de reconciliação e licença.
