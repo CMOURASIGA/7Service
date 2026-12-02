@@ -61,3 +61,10 @@ Não alterar estas variáveis até aprovação do roteiro comercial. Não criar 
 - `webhooks/mercadopago/route.ts`: integra finalização/revogação por RPC com autenticação de webhook e flags desligadas.
 - Nenhuma migration aplicada, nenhum segredo exposto, nenhum pagamento enviado à API Orders.
 - Tentativa de publicar a última `develop` recebeu novamente Vercel **HTTP 402** por limite diário de deployments. O commit final ainda precisa ser compilado e homologado; deploy READY de commit anterior não confirma esta versão.
+
+## Homologação preparatória em 02/12/2026 (somente leitura)
+Adicionada rota `GET /api/cfiscal/diagnostics/commercial-readiness`, de uso restrito a operador interno com `clients.view`. Verifica apenas a existência das cinco tabelas de metadados comerciais no banco **central do Access**, com `SELECT id LIMIT 0` sem ler qualquer registro.
+Retorna `readOnly:true`, `accessDatabase.schemaAvailable`, disponibilidade individual de tabelas, flags comerciais e `commercialGoLiveApproved:false`. Não gera pedidos nem concede licenças.
+**Esperado no estado atual:** `schemaAvailable:false` (migrations não aplicadas) e `allCommercialFlagsDisabled:true`.
+Se o schema estiver ausente, o teste transacional real fica **bloqueado**; testes unitários existentes não substituem execução SQL e webhook integrado.
+O roteiro de aplicação de migrations deverá usar a própria infraestrutura central do Access, somente após aprovação explícita de mudança, estratégia de homologação reversível e validação dos riscos de cobrança. Não criar banco próprio para CFiscal.
