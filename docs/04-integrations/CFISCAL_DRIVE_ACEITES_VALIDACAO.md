@@ -1,0 +1,46 @@
+# CFiscal | Google Drive restrito | Arquivamento de aceite
+Data: 02/12/2026 | Conta proprietária: `contactconsultservices@gmail.com`
+
+## Estado e segurança
+- Pasta escolhida: `termo`, ID `1glv1LodXRBybiLUumxKPxcylYIRJGKwo`.
+- Drive conectado no chat usa `cmourasiga@gmail.com`; com a pasta restrita, essa conexão não tem acesso. **Isso é esperado** e não precisa tornar a pasta pública.
+- O código é executado no Google Apps Script **sob `contactconsultservices@gmail.com`**, como proprietário. Pasta permanece "Acesso geral: Restrito".
+- O Web App aceita chamadas anônimas exclusivamente para transporte, **mas só grava quando um envelope contém assinatura HMAC-SHA256 válida**. Nunca expor o segredo no GitHub ou ChatGPT.
+- O comprovante registra apenas dados do aceite (IDs internos, hash da versão dos termos, data UTC e flags), sem XML, valores fiscais, ou dados tributários.
+- **Checkout de clientes permanece bloqueado**. A migration comercial precisa de banco de homologação separado, versão de termos final e processamento transacional do pagamento.
+
+## Passo a passo para o proprietário validar a gravação
+1. No navegador, entre com `contactconsultservices@gmail.com`. Abra https://script.google.com/home/projects/create .
+2. Dê o nome `CFiscal - Arquivamento de Aceites`.
+3. Substitua todo o conteúdo de `Code.gs` pelo código versionado em `integrations/cfiscal-drive-archive/Code.gs`.
+4. Salve e, no seletor de funções, execute uma vez `configurarIntegracaoCfiscal`; autorize as permissões do Google com a conta proprietária.
+5. Depois execute `validarGravacaoCfiscal`. Deve aparecer no log `VALIDADO: escrita autorizada na pasta privada`. Um arquivo técnico é criado e enviado à lixeira automaticamente, sem dados pessoais.
+6. Em `Configurações do projeto → Propriedades do script`, confira `CFISCAL_FOLDER_ID` e `CFISCAL_ARCHIVE_SHARED_SECRET`. **Não compartilhe a segunda propriedade**. Ela é gerada dentro da própria conta.
+7. Clique em `Implantar → Nova implantação → Aplicativo da Web`. `Executar como: Eu`; `Quem pode acessar: Qualquer pessoa`. A pasta **não** fica pública. A autorização de upload é feita no Apps Script com HMAC, não por permissão pública do Drive.
+8. Copie somente a URL HTTPS terminada em `/exec` para a Vercel: `CFISCAL_GOOGLE_ARCHIVE_URL`, somente `Preview` + `develop`.
+9. Copie o segredo das Propriedades do Script diretamente para `CFISCAL_GOOGLE_ARCHIVE_SECRET` na Vercel, tipo `Sensitive`, somente `Preview` + `develop`. Não o cole em chat, prints ou no código.
+10. Por enquanto, **não** configure `CFISCAL_ARCHIVE_ENABLED=true` nem `CFISCAL_CHECKOUT_ENABLED=true`. O endpoint só será aberto depois de homologarmos o banco, recibo real e cliente autenticado.
+
+## Contrato de integração
+- Endpoint Access: `POST /api/cfiscal/terms/archive`, sessão autenticada Supabase, identidade ativa, pedido e aceite pertencentes à identidade.
+- Campos recuperados do banco: pedido, identidade, versão/hash dos termos, data de aceite. Recria a representação canônica e confere SHA256 persistido.
+- Gateway assina `JSON.stringify({timestamp, receipt, receiptSha256})` em HMAC-SHA256, enviando `{payload, signature}`.
+- Apps Script recusa envelope inválido, assinatura errada, timestamp fora de 5 min e hash divergente.
+- Script confirma escrita e devolve `{ok:true,fileId,receiptSha256}`; Access só então grava `archive_status='ARCHIVED'`.
+- Repetição do mesmo pedido é idempotente por nome `CFISCAL-ACEITE-{orderId}.json`. Divergência de hash bloqueia novo registro.
+- Não se grava termos em Drive por meio da sessão `cmourasiga@gmail.com` do ChatGPT: a conta proprietária executa o script autonomamente.
+
+## Critérios de aceite
+- AC-01: pasta continua restrita, proprietário consegue executar teste de escrita e remoção.
+- AC-02: arquivo de teste fica na lixeira, não aparecem XMLs ou dados pessoais.
+- AC-03: requisições sem assinatura ou com assinatura diferente não criam arquivo.
+- AC-04: mesma ordem retorna mesmo `fileId`, hash divergente é rejeitado.
+- AC-05: arquivo confirmado deve pertencer exatamente à pasta configurada.
+- AC-06: falha de upload mantém aceite `PENDING`, sem acesso e sem cobrança.
+- AC-07: fluxo de pagamento permanece bloqueado enquanto migration, licença e termos jurídicos não forem homologados.
+
+## Limitações
+- Apps Script tem limites de execução/cotas de conta Google; monitorar erros e repetição antes de habilitar comercialmente.
+- Rotas comerciais foram implementadas na branch `develop`; deploy mais recente pode estar bloqueado por limite diário da Vercel.
+- O HMAC oferece autenticação de origem do payload e integridade, mas não substitui a política de acesso privada do Drive.
+- A versão definitiva do contrato, conservação, atendimento de direitos dos titulares e cancelamento/reembolso exigem revisão jurídica.
