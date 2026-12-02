@@ -68,3 +68,29 @@ Retorna `readOnly:true`, `accessDatabase.schemaAvailable`, disponibilidade indiv
 **Esperado no estado atual:** `schemaAvailable:false` (migrations não aplicadas) e `allCommercialFlagsDisabled:true`.
 Se o schema estiver ausente, o teste transacional real fica **bloqueado**; testes unitários existentes não substituem execução SQL e webhook integrado.
 O roteiro de aplicação de migrations deverá usar a própria infraestrutura central do Access, somente após aprovação explícita de mudança, estratégia de homologação reversível e validação dos riscos de cobrança. Não criar banco próprio para CFiscal.
+
+## Banco central do Access instalado, 02/12/2026
+Autorização explícita do responsável: criar estruturas comerciais no banco do Access antes de depender do deploy. **Aplicadas com sucesso** três migrations na infraestrutura central existente `mwsqzumudqoqlhwlwquf`, sem criar Supabase próprio do CFiscal:
+1. `cfiscal_weekly_checkout_access_central`: 5 tabelas comerciais, índices, restrições, RLS e acesso apenas `service_role`.
+2. `cfiscal_finalize_paid_order_access_central`: função transacional de licença por 168 horas, compra repetida e renovação manual.
+3. `cfiscal_revoke_paid_order_access_central`: função de revogação por reembolso e cancelamento.
+Foi aplicada restrição de banco mais forte do que a primeira migration original: `CHECK (ends_at = starts_at + interval '168 hours')`. A migration versionada no GitHub foi atualizada para corresponder exatamente à mudança executada.
+
+### Testes transacionais diretos no PostgreSQL
+Teste executado em **transação BEGIN / ROLLBACK** com uma identidade e membership ativos previamente existentes, sem uso de pagamento real, criando dois pedidos e aceites **sintéticos** exclusivamente na transação:
+- Sem arquivo de aceite arquivado: falha `cfiscal_terms_not_archived`.
+- Primeiro pagamento simulado, por chamada interna de teste ao RPC: `activated`; duração exatamente 168 horas.
+- Mesmo pedido repetido: `already_processed` com mesmo `licenseId`.
+- Renovação antecipada: início do novo período igual ao término do anterior.
+- Reembolso simulado: `reversed` e licença `REVOKED`.
+- Evento repetido de reembolso: `already_reversed`.
+- Tentativa de ativação após refund: rejeitada com `cfiscal_order_not_payable`.
+O bloco SQL concluiu sem erro e toda a massa sintética foi revertida. Leitura após a transação confirmou **zero registros em todas as 5 tabelas comerciais**.
+
+### Segurança
+- Verificado: `anon_execute=false`, `authenticated_execute=false`, `service_execute=true` nas duas funções.
+- Verificado: RLS habilitado em todas as cinco tabelas, com permissões diretas a `anon` e `authenticated` revogadas.
+- Auditor de segurança Supabase sinalizou INFO `rls_enabled_no_policy` para essas tabelas. Neste cenário é intencional: **nenhuma política pública deve existir**; toda leitura/escrita ocorre via backend protegido e `service_role`. Não adicionar policy permissiva para eliminar aviso informativo.
+- Flags comerciais da Vercel continuam desligadas. Banco pronto não significa fluxo de pagamento homologado.
+- Não foi feita alteração no conteúdo de tabelas existentes de outros produtos.
+- **Ainda pendente**: testar cenários integrados com API Orders (sem pagamento real), idempotência de webhooks, conferência da versão jurídica do contrato e validação via UI/Access, após deploy disponível.
