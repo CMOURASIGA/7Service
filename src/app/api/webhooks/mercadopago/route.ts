@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { fetchCfiscalOrder, validatePaidCfiscalOrder } from '@/lib/cfiscal/mercado-pago-orders';
 import { verifyMercadoPagoOrderWebhook } from '@/lib/cfiscal/order-webhook';
@@ -47,7 +48,8 @@ export async function POST(request: NextRequest) {
   try {
     // Não confiar em valores, IDs ou status informados no body da notificação.
     const order = await fetchCfiscalOrder(verified.orderId, { accessToken: token });
-    const admin = createAdminClient();
+    // Novo esquema CFiscal: tipagem gerada será sincronizada após aplicar migration em staging.
+    const admin = createAdminClient() as unknown as SupabaseClient;
     const { data: purchase, error: findError } = await admin
       .from('cfiscal_checkout_orders')
       .select('id,identity_id,client_id,status')
