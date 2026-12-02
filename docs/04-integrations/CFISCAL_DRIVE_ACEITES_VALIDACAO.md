@@ -69,3 +69,16 @@ Data: 02/12/2026 | Conta proprietária: `contactconsultservices@gmail.com`
 - Novo caso de homologação: `validarHttpImplantacaoCfiscal` no `Code.gs`, que faz requisições HTTP reais ao `/exec` implantado e descarta o comprovante. Para executá-lo, atualizar o código no editor do Apps Script (sem necessidade de alterar segredos); este teste usa o código já implantado no `/exec`.
 - Critério esperado: `APROVADO HTTP: endpoint /exec, HMAC, gravação restrita, idempotência e rejeição.` e comprovante de teste enviado à lixeira.
 - Pagamentos continuam desabilitados e a migration comercial não foi aplicada ao banco principal do Access.
+
+## HTTP do Apps Script aprovado em 02/12/2026, 15h54 (America/Sao_Paulo)
+- Operador informou aprovação da função `validarHttpImplantacaoCfiscal`: HTTP `/exec`, HMAC, gravação na pasta restrita, idempotência e recusa de assinatura inválida.
+- ID técnico sintético: `1v8EEIQqGTN5fcy98klwg8Qbb1b4Nxdwq`, movido à lixeira pela própria função.
+- **A aprovação do Apps Script não é ainda aprovação da comunicação partindo da Vercel.**
+
+### Caso CT-DRIVE-HTTP-ACCESS-01 (novo)
+- Endpoint: `POST /api/cfiscal/diagnostics/archive`, disponível somente quando `CFISCAL_CHECKOUT_MODE=test` e mediante operador autenticado com permissão `clients.view`.
+- Cria recibo sintético sem nenhum dado fiscal ou comprador real e chama `CFISCAL_GOOGLE_ARCHIVE_URL` por HMAC usando a variável de servidor `CFISCAL_GOOGLE_ARCHIVE_SECRET`.
+- Esperado: HTTP 201 com `ok:true`, `testOnly:true`, `fileId`, `receiptSha256` e `manualCleanupRequired:true`.
+- Verificar que o arquivo `CFISCAL-ACEITE-{UUID}.json` foi criado na pasta `termo` e que `receiptSha256` e `fileId` conferem. Mover manualmente esse arquivo sintético para a lixeira ao final. Caso 503, investigar diferença entre segredo no Google e na Vercel, URL/implantação ou limites Apps Script, sem enviar a chave ou logs sensíveis ao chat.
+- **Não configurar** `CFISCAL_ARCHIVE_ENABLED` ou `CFISCAL_CHECKOUT_ENABLED` para este diagnóstico.
+- Falta homologar pedido, aceite persistido, arquivamento real, reconciliação de Order e ativação de licença em banco isolado.
