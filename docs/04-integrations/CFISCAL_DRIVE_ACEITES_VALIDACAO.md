@@ -90,3 +90,11 @@ Data: 02/12/2026 | Conta proprietária: `contactconsultservices@gmail.com`
 - Teste anterior no Apps Script já aprovou gravação, HMAC, hash, idempotência e rejeição de assinatura inválida.
 - **Pendente de evidência**: inspeção direta do conteúdo/hash do arquivo na pasta `termo` pelo proprietário, seguida de envio manual à lixeira. A conta Google conectada ao ChatGPT não tem acesso à pasta privada.
 - Este teste **não** valida uma compra comercial, autorização pública do usuário final, processamento transacional do Mercado Pago, aceite real ou prazo da licença; esses componentes permanecem bloqueados e devem ser homologados em banco isolado.
+
+## CT-DRIVE-HTTP-ACCESS-01 | Conferência do arquivo em 02/12/2026
+- O responsável forneceu captura do conteúdo `CFISCAL-ACEITE-4d1fccc9-c4cb-4ad1-aaec-49014e7c8398.json` na pasta privada.
+- A estrutura observada possui `schema: cfiscal.terms-receipt.v1`, `receiptSha256`, `receipt.orderId`, `identityId`, `termsVersionId`, `termsSha256`, flags de aceite e `acceptedAt` / `storedAt` em UTC.
+- O `receiptSha256` mostrado no documento coincide com o retorno HTTP 201 apresentado no teste Access -> Google Apps Script -> Drive. O pedido é sintético, sem XML ou dado fiscal.
+- **Resultado: aprovado quanto ao armazenamento do comprovante e à consistência visual do hash retornado.** A captura não demonstra a limpeza definitiva. Enviar à lixeira o arquivo sintético após a conferência.
+- Nota: o hash `termsSha256` é um valor sintético, preenchido com caracteres `a`; não corresponde a uma versão jurídica aprovada dos termos.
+- Ainda não homologados: dados comerciais em banco staging, consentimento real, pagamento Orders e criação transacional de licença.
