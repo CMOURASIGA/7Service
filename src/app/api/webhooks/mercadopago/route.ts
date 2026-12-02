@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { fetchCfiscalOrder, validatePaidCfiscalOrder } from '@/lib/cfiscal/mercado-pago-orders';
+import { fetchCfiscalOrder, validateCfiscalOrderOwnership, validatePaidCfiscalOrder } from '@/lib/cfiscal/mercado-pago-orders';
 import { verifyMercadoPagoOrderWebhook } from '@/lib/cfiscal/order-webhook';
 
 export const runtime = 'nodejs';
@@ -58,11 +58,20 @@ export async function POST(request: NextRequest) {
     if (findError) throw new Error('commercial_database_not_ready');
     if (!purchase) return NextResponse.json({ error: 'unrecognized_purchase' }, { status: 422 });
 
-    const paid = validatePaidCfiscalOrder(order, {
+    const expected = {
       orderId: purchase.id,
       applicationId: appId,
       sellerUserId: sellerId,
-    });
+    };
+    // Conciliar a titularidade antes de qualquer transição financeira.
+    if (!validateCfiscalOrderOwnership(order, expected)) {
+      return NextResponse.json({ error: 'order_ownership_mismatch' }, { status: 422 });
+    }
+    const paid = validatePaidCfiscalOrder(order, expected);
+    const reversalReason = order.status === 'refunded' ||
+      (order.status === 'processed' && order.status_detail === 'partially_refunded')
+      ? 'REFUNDED'
+      : order.status === 'canceled' ? 'CANCELLED' : null;
     const eventId = String(body.id || '');
     if (!/^[a-z0-9_-]{1,128}$/i.test(eventId)) {
       return NextResponse.json({ error: 'invalid_event_id' }, { status: 400 });
@@ -72,10 +81,34 @@ export async function POST(request: NextRequest) {
       mp_order_id: verified.orderId,
       event_type: String(body.action || 'order.unknown').slice(0, 100),
       order_id: purchase.id,
-      status: paid ? 'RETRY' : 'REJECTED',
-      error_code: paid ? 'license_activation_not_enabled' : 'order_not_confirmed',
+      status: paid || reversalReason ? 'RETRY' : 'REJECTED',
+      error_code: paid ? 'license_activation_not_enabled' :
+        reversalReason ? 'reversal_not_enabled' : 'order_not_confirmed',
     }, { onConflict: 'event_provider_id' });
     if (storeError) throw new Error('event_persistence_failed');
+
+    if (reversalReason) {
+      if (process.env.CFISCAL_LICENSE_ACTIVATION_ENABLED !== 'true') {
+        return NextResponse.json(
+          { error: 'license_reversal_not_enabled', licenseActivated: false },
+          { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '900' } },
+        );
+      }
+      const { error: reversalError } = await admin.rpc('cfiscal_revoke_order', {
+        p_order_id: purchase.id,
+        p_mp_order_id: verified.orderId,
+        p_reason: reversalReason,
+      });
+      if (reversalError) throw new Error('license_reversal_failed');
+      const { error: completedError } = await admin.from('cfiscal_webhook_events')
+        .update({ status: 'PROCESSED', processed_at: new Date().toISOString(), error_code: null })
+        .eq('event_provider_id', eventId);
+      if (completedError) throw new Error('reversal_event_update_failed');
+      return NextResponse.json(
+        { received: true, licenseActivated: false, reversed: true },
+        { status: 200, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
 
     // Eventos pendentes não liberam acesso. Um novo webhook de aprovação
     // iniciará uma nova reconciliação. Não marcar PENDING como pago.
