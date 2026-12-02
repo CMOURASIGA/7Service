@@ -10,8 +10,8 @@ export const dynamic = 'force-dynamic';
 /**
  * Orders Webhook do CFiscal em modo TESTE.
  * Segurança: assinatura HMAC + GET da order por token secreto + conferência
- * de ordem interna, valor, seller e aplicação. A versão atual NÃO ATIVA
- * LICENÇAS: só persiste o evento para a próxima fase, com fail-closed.
+ * de ordem interna, valor, seller e aplicação. A ativação por RPC permanece
+ * DESLIGADA por padrão até migração, refund e homologação comercial.
  */
 export async function POST(request: NextRequest) {
   if (process.env.CFISCAL_CHECKOUT_MODE !== 'test') {
@@ -77,12 +77,46 @@ export async function POST(request: NextRequest) {
     }, { onConflict: 'event_provider_id' });
     if (storeError) throw new Error('event_persistence_failed');
 
-    // Sem implementação transacional da concessão de licença, nunca registrar
-    // pagamento aprovado nem reconhecer processamento como completo.
-    return NextResponse.json({
-      error: paid ? 'license_activation_not_enabled' : 'order_not_confirmed',
-      licenseActivated: false,
-    }, { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '900' } });
+    // Eventos pendentes não liberam acesso. Um novo webhook de aprovação
+    // iniciará uma nova reconciliação. Não marcar PENDING como pago.
+    if (!paid) {
+      return NextResponse.json(
+        { received: true, licenseActivated: false },
+        { status: 200, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
+
+    // Trava explícita para homologação: jamais ativar por uma simples mudança
+    // de checkout. A operação só é executada após conferir a API Orders.
+    if (process.env.CFISCAL_LICENSE_ACTIVATION_ENABLED !== 'true' ||
+        process.env.CFISCAL_CHECKOUT_ENABLED !== 'true' ||
+        process.env.CFISCAL_ARCHIVE_ENABLED !== 'true') {
+      return NextResponse.json(
+        { error: 'license_activation_not_enabled', licenseActivated: false },
+        { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '900' } },
+      );
+    }
+
+    // O RPC faz LOCK na identidade e no pedido, verifica aceite arquivado
+    // e ativa exatamente 168h, de maneira idempotente, numa única transação.
+    const { data: activation, error: activationError } = await admin.rpc(
+      'cfiscal_finalize_paid_order',
+      { p_order_id: purchase.id, p_mp_order_id: verified.orderId },
+    );
+    if (activationError || !activation) throw new Error('license_finalization_failed');
+
+    const { error: completionError } = await admin.from('cfiscal_webhook_events')
+      .update({
+        status: 'PROCESSED',
+        processed_at: new Date().toISOString(),
+        error_code: null,
+      }).eq('event_provider_id', eventId);
+    if (completionError) throw new Error('event_completion_failed');
+
+    return NextResponse.json(
+      { received: true, licenseActivated: true },
+      { status: 200, headers: { 'Cache-Control': 'no-store' } },
+    );
   } catch {
     // Não revelar token, IDs de cliente ou respostas da API nos erros públicos.
     return NextResponse.json(
