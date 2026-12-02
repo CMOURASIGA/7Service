@@ -1,0 +1,74 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  getCfiscalReceiptHash,
+  isValidArchiveSignature,
+  signCfiscalArchivePayload,
+  uploadCfiscalTermsReceipt,
+  verifyCfiscalArchiveResponse,
+  type ArchiveEnvelope,
+  type CfiscalTermsReceipt,
+} from './drive-archive';
+
+const secret = 'f'.repeat(64);
+const receipt: CfiscalTermsReceipt = {
+  orderId: '11111111-2222-4333-8444-555555555555',
+  identityId: '77777777-8888-4999-aaaa-bbbbbbbbbbbb',
+  termsVersionId: '11111111-aaaa-4333-bbbb-cccccccccccc',
+  termsSha256: 'a'.repeat(64),
+  contractAccepted: true,
+  risksAcknowledged: true,
+  acceptedAt: '2026-12-02T14:00:00.000Z',
+};
+const receiptHash = getCfiscalReceiptHash(receipt);
+
+describe('Arquivamento de recibos CFiscal no Google Drive', () => {
+  it('assina envelope e impede assinatura alterada', () => {
+    const envelope: ArchiveEnvelope = {
+      timestamp: '2026-12-02T15:00:00.000Z',
+      receipt,
+      receiptSha256: receiptHash,
+    };
+    const signature = signCfiscalArchivePayload(envelope, secret);
+    expect(isValidArchiveSignature(envelope, secret, signature)).toBe(true);
+    expect(isValidArchiveSignature({ ...envelope, receiptSha256: 'b'.repeat(64) }, secret, signature)).toBe(false);
+    expect(isValidArchiveSignature(envelope, secret, 'a'.repeat(64))).toBe(false);
+  });
+  it('recusa URL externa e recibo adulterado antes de enviar', async () => {
+    const fn = vi.fn();
+    const params = {
+      receipt, expectedHash: receiptHash, secret,
+      endpoint: 'https://script.google.com/macros/s/ABC123/exec',
+      fetchFn: fn as unknown as typeof fetch,
+    };
+    await expect(uploadCfiscalTermsReceipt({
+      ...params, endpoint: 'https://example.com/recv',
+    })).rejects.toThrow('archive_endpoint_not_trusted');
+    await expect(uploadCfiscalTermsReceipt({
+      ...params, expectedHash: 'b'.repeat(64),
+    })).rejects.toThrow('receipt_hash_mismatch');
+    expect(fn).not.toHaveBeenCalled();
+  });
+  it('somente marca upload confirmado quando o arquivo e hash conferem', async () => {
+    expect(() => verifyCfiscalArchiveResponse({
+      ok: true, fileId: 'fileid01234567890', receiptSha256: 'a'.repeat(64),
+    }, receiptHash)).toThrow('archive_unconfirmed');
+    const fn = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        fileId: '1AbCdEFGHijklmNoPqRsTuVwX',
+        receiptSha256: receiptHash,
+      }),
+    });
+    const result = await uploadCfiscalTermsReceipt({
+      receipt, expectedHash: receiptHash, secret,
+      endpoint: 'https://script.google.com/macros/s/AKfycbyourdeployment/exec',
+      fetchFn: fn as unknown as typeof fetch,
+    });
+    expect(result.fileId).toBe('1AbCdEFGHijklmNoPqRsTuVwX');
+    const sent = JSON.parse(fn.mock.calls[0][1].body);
+    expect(isValidArchiveSignature(sent.payload, secret, sent.signature)).toBe(true);
+    expect(fn.mock.calls[0][1].method).toBe('POST');
+  });
+});
