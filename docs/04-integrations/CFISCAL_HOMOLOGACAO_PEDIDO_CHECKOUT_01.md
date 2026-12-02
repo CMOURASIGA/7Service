@@ -45,3 +45,12 @@ Situação: **implementação parcial, checkout DESABILITADO**. Não aplicar mig
 - Documentos de contrato ainda são minuta, sujeitos a aprovação jurídica.
 - O servidor precisa de `CFISCAL_CHECKOUT_RETURN_ORIGIN` HTTPS confiável para iniciar a compra de teste.
 - A CI geral do Access apresenta débito anterior de formatação Prettier; não confundir deploy READY com release comercial homologado.
+
+## Arquivo no Google Drive informado pelo responsável (02/12/2026)
+- Pasta: `termo`, ID `1glv1LodXRBybiLUumxKPxcylYIRJGKwo`
+- Proprietária: `contactconsultservices@gmail.com`
+- Estado observado em 02/12/2026: pasta vazia, **permissão `anyone:writer` (qualquer pessoa com link pode editar)**.
+- **BLOQUEIO DE SEGURANÇA:** não arquivar documentos, nem ativar `CFISCAL_CHECKOUT_ENABLED`, antes de revogar a permissão pública de edição, restringir ao operador autorizado e verificar metadados novamente.
+- Política de acesso: privada, sem compartilhamento público; o serviço de arquivamento precisa ter identidade Google autorizada a gravar. Não guardar OAuth refresh tokens em GitHub nem expor recibos por URL pública.
+- Arquivo do aceite: PDF ou JSON de evidência autenticada, com ID do pedido, identidade, versão e SHA-256 dos termos, data UTC, sinalizadores de concordância, hash do recibo. Não incluir XMLs ou dados de simulação fiscal.
+- O código deve marcar `archive_status='ARCHIVED'` somente após o Google Drive confirmar upload e ID. Deve verificar o vínculo comprador/pedido e impedir duplicidade por `order_id`.
