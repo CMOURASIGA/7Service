@@ -107,3 +107,42 @@ function respond_(value) {
   return ContentService.createTextOutput(JSON.stringify(value))
     .setMimeType(ContentService.MimeType.JSON);
 }
+
+
+/**
+ * Execute uma vez no editor do Apps Script, já autenticado como a conta
+ * proprietária da pasta. Gere a chave somente dentro do próprio Google.
+ * A chave não é escrita em logs nem enviada à conversa.
+ */
+function configurarIntegracaoCfiscal() {
+  var config = PropertiesService.getScriptProperties();
+  config.setProperty('CFISCAL_FOLDER_ID', '1glv1LodXRBybiLUumxKPxcylYIRJGKwo');
+  if (!config.getProperty('CFISCAL_ARCHIVE_SHARED_SECRET')) {
+    var secret = Utilities.getUuid().replace(/-/g, '') +
+      Utilities.getUuid().replace(/-/g, '');
+    config.setProperty('CFISCAL_ARCHIVE_SHARED_SECRET', secret);
+  }
+  var pasta = DriveApp.getFolderById(config.getProperty('CFISCAL_FOLDER_ID'));
+  Logger.log('Pasta encontrada: ' + pasta.getName());
+  Logger.log('Configuração concluída. Copie a propriedade secreta DIRETAMENTE para a Vercel.');
+}
+
+/** Cria e descarta um arquivo técnico de teste na pasta privada. */
+function validarGravacaoCfiscal() {
+  var config = PropertiesService.getScriptProperties();
+  var folder = DriveApp.getFolderById(config.getProperty('CFISCAL_FOLDER_ID'));
+  var file = folder.createFile(
+    Utilities.newBlob(
+      'VALIDACAO CFISCAL ' + new Date().toISOString(),
+      'text/plain',
+      'CFISCAL-TESTE-DE-GRAVACAO.txt'
+    )
+  );
+  var id = file.getId();
+  var owned = file.getParents();
+  if (!owned.hasNext() || owned.next().getId() !== folder.getId()) {
+    throw new Error('Arquivo não foi salvo na pasta esperada');
+  }
+  file.setTrashed(true);
+  Logger.log('VALIDADO: escrita autorizada na pasta privada; arquivo de teste enviado à lixeira. ID: ' + id);
+}
