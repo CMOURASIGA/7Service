@@ -81,9 +81,11 @@ export default async function IdentityDetailPage({ params }: { params: Promise<{
   if (productsResult.error || rolesResult.error)
     throw new Error('Falha ao consultar perfis dos produtos');
   // A REVOKED grant is immutable history and must not consume the next license.
-  const alreadyGranted = new Set((accesses.data ?? [])
-    .filter((x) => x.status !== 'REVOKED' && x.status !== 'EXPIRED')
-    .map((x) => x.subscription_id));
+  const alreadyGranted = new Set(
+    (accesses.data ?? [])
+      .filter((x) => x.status !== 'REVOKED' && x.status !== 'EXPIRED')
+      .map((x) => x.subscription_id),
+  );
   const productsById = new Map((productsResult.data ?? []).map((x) => [x.id, x]));
   const grantOptions: GrantableSubscription[] = (candidateSubscriptions.data ?? [])
     .filter((x) => !alreadyGranted.has(x.id) && productsById.has(x.product_id))
@@ -347,7 +349,7 @@ export default async function IdentityDetailPage({ params }: { params: Promise<{
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {a.status === 'ACTIVE' &&
-                    ['Commander','7Commander'].includes(a.subscriptions?.products?.name ?? '') ? (
+                    ['Commander', '7Commander'].includes(a.subscriptions?.products?.name ?? '') ? (
                       <ConfirmAction
                         triggerLabel="Sincronizar reativação no Commander"
                         impactMessage="O Commander verifica novamente a licença e o papel no Access antes de restaurar o vínculo. Não cria outra conta."

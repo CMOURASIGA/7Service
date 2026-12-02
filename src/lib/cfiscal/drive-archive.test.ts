@@ -31,28 +31,45 @@ describe('Arquivamento de recibos CFiscal no Google Drive', () => {
     };
     const signature = signCfiscalArchivePayload(envelope, secret);
     expect(isValidArchiveSignature(envelope, secret, signature)).toBe(true);
-    expect(isValidArchiveSignature({ ...envelope, receiptSha256: 'b'.repeat(64) }, secret, signature)).toBe(false);
+    expect(
+      isValidArchiveSignature({ ...envelope, receiptSha256: 'b'.repeat(64) }, secret, signature),
+    ).toBe(false);
     expect(isValidArchiveSignature(envelope, secret, 'a'.repeat(64))).toBe(false);
   });
   it('recusa URL externa e recibo adulterado antes de enviar', async () => {
     const fn = vi.fn();
     const params = {
-      receipt, expectedHash: receiptHash, secret,
+      receipt,
+      expectedHash: receiptHash,
+      secret,
       endpoint: 'https://script.google.com/macros/s/ABC123/exec',
       fetchFn: fn as unknown as typeof fetch,
     };
-    await expect(uploadCfiscalTermsReceipt({
-      ...params, endpoint: 'https://example.com/recv',
-    })).rejects.toThrow('archive_endpoint_not_trusted');
-    await expect(uploadCfiscalTermsReceipt({
-      ...params, expectedHash: 'b'.repeat(64),
-    })).rejects.toThrow('receipt_hash_mismatch');
+    await expect(
+      uploadCfiscalTermsReceipt({
+        ...params,
+        endpoint: 'https://example.com/recv',
+      }),
+    ).rejects.toThrow('archive_endpoint_not_trusted');
+    await expect(
+      uploadCfiscalTermsReceipt({
+        ...params,
+        expectedHash: 'b'.repeat(64),
+      }),
+    ).rejects.toThrow('receipt_hash_mismatch');
     expect(fn).not.toHaveBeenCalled();
   });
   it('somente marca upload confirmado quando o arquivo e hash conferem', async () => {
-    expect(() => verifyCfiscalArchiveResponse({
-      ok: true, fileId: 'fileid01234567890', receiptSha256: 'a'.repeat(64),
-    }, receiptHash)).toThrow('archive_unconfirmed');
+    expect(() =>
+      verifyCfiscalArchiveResponse(
+        {
+          ok: true,
+          fileId: 'fileid01234567890',
+          receiptSha256: 'a'.repeat(64),
+        },
+        receiptHash,
+      ),
+    ).toThrow('archive_unconfirmed');
     const fn = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -62,7 +79,9 @@ describe('Arquivamento de recibos CFiscal no Google Drive', () => {
       }),
     });
     const result = await uploadCfiscalTermsReceipt({
-      receipt, expectedHash: receiptHash, secret,
+      receipt,
+      expectedHash: receiptHash,
+      secret,
       endpoint: 'https://script.google.com/macros/s/AKfycbyourdeployment/exec',
       fetchFn: fn as unknown as typeof fetch,
     });

@@ -56,7 +56,10 @@ export default async function AccessManagementPage({
       .select('id,identity_id,client_id,subscription_id,product_role_id,status'),
     db.from('products').select('id,code,name,status'),
     db.from('product_roles').select('id,name,code,status'),
-    db.from('invitations').select('identity_id,status,sent_at,accepted_at').order('created_at', { ascending: false }),
+    db
+      .from('invitations')
+      .select('identity_id,status,sent_at,accepted_at')
+      .order('created_at', { ascending: false }),
   ]);
 
   if (
@@ -75,7 +78,10 @@ export default async function AccessManagementPage({
   }
 
   const clients = clientsResult.data ?? [];
-  const latestInvitation = new Map<string, { status: string; sent_at: string | null; accepted_at: string | null }>();
+  const latestInvitation = new Map<
+    string,
+    { status: string; sent_at: string | null; accepted_at: string | null }
+  >();
   for (const invitation of invitationsResult.data ?? []) {
     if (!latestInvitation.has(invitation.identity_id))
       latestInvitation.set(invitation.identity_id, invitation);
@@ -155,7 +161,8 @@ export default async function AccessManagementPage({
     const state = states.get(row.identityId + ':' + row.companyId);
     if (state === 'CONFIRMED') {
       row.destination = 'Conta confirmada';
-      row.destinationDetail = 'Conta ativa, vínculo empresarial e perfil confirmados pelo Commander';
+      row.destinationDetail =
+        'Conta ativa, vínculo empresarial e perfil confirmados pelo Commander';
     } else if (state === 'PENDING') {
       row.destination = 'Pendente';
       row.destinationDetail = 'O Commander ainda não confirmou conta e vínculo ativos';
@@ -180,10 +187,10 @@ export default async function AccessManagementPage({
         </p>
       </header>
       <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-        Convite aceito confirma a ativação no Access, não o primeiro login no Commander.
-        A coluna de conta no produto consulta o Commander sem modificar acessos. Confirmado exige
-        conta, empresa e papel válidos no destino. Pendente não comprova que o convite foi aberto;
-        sem resposta técnica, mostramos Não verificado. Nenhuma conta é criada nesta tela.
+        Convite aceito confirma a ativação no Access, não o primeiro login no Commander. A coluna de
+        conta no produto consulta o Commander sem modificar acessos. Confirmado exige conta, empresa
+        e papel válidos no destino. Pendente não comprova que o convite foi aberto; sem resposta
+        técnica, mostramos Não verificado. Nenhuma conta é criada nesta tela.
       </div>
       <form
         action="/acessos"

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 const page = readFileSync(new URL('../../app/(admin)/acessos/page.tsx', import.meta.url), 'utf8');
-const client = readFileSync(new URL('./commander-account-status.ts', import.meta.url),'utf8');
+const client = readFileSync(new URL('./commander-account-status.ts', import.meta.url), 'utf8');
 describe('Commander account readback', () => {
   it('does not hardcode every destination as not verified', () => {
     expect(page).toContain('readCommanderAccountStates(checks)');

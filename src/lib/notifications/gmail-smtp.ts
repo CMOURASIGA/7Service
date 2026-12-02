@@ -19,7 +19,9 @@ function validEmail(address: string): boolean {
 }
 
 /** ASCII-only RFC 2047 subject and base64 MIME body, without header injection. */
-export function formatSmtpMessage(request: Pick<SendRequest, 'username' | 'recipient' | 'subject' | 'text'>): string {
+export function formatSmtpMessage(
+  request: Pick<SendRequest, 'username' | 'recipient' | 'subject' | 'text'>,
+): string {
   if (!validEmail(request.username) || !validEmail(request.recipient)) {
     throw new Error('Invalid mail address');
   }
@@ -27,8 +29,11 @@ export function formatSmtpMessage(request: Pick<SendRequest, 'username' | 'recip
     throw new Error('Invalid mail subject');
   }
   const encodedSubject = Buffer.from(request.subject, 'utf8').toString('base64');
-  const encodedBody = Buffer.from(request.text.replace(/\r\n?/g, '\n'), 'utf8')
-    .toString('base64').match(/.{1,76}/g)?.join('\r\n') ?? '';
+  const encodedBody =
+    Buffer.from(request.text.replace(/\r\n?/g, '\n'), 'utf8')
+      .toString('base64')
+      .match(/.{1,76}/g)
+      ?.join('\r\n') ?? '';
   const sender = Buffer.from('Consult Services', 'utf8').toString('base64');
   return [
     `From: =?UTF-8?B?${sender}?= <${request.username}>`,
@@ -39,17 +44,20 @@ export function formatSmtpMessage(request: Pick<SendRequest, 'username' | 'recip
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64',
-    '', encodedBody, '',
+    '',
+    encodedBody,
+    '',
   ].join('\r\n');
 }
 
 class SmtpReplies {
   private buffered = '';
   private lines: string[] = [];
-  private pending: { resolve: (line: string) => void; reject: (error: Error) => void } | null = null;
+  private pending: { resolve: (line: string) => void; reject: (error: Error) => void } | null =
+    null;
   private failure: Error | null = null;
   constructor(private readonly socket: TLSSocket) {
-    socket.on('data', chunk => this.receive(chunk.toString('utf8')));
+    socket.on('data', (chunk) => this.receive(chunk.toString('utf8')));
     socket.on('error', () => this.fail(new Error('SMTP transport error')));
     socket.on('close', () => this.fail(new Error('SMTP connection closed')));
   }
@@ -83,7 +91,9 @@ class SmtpReplies {
   private readLine(): Promise<string> {
     if (this.lines.length) return Promise.resolve(this.lines.shift()!);
     if (this.failure) return Promise.reject(this.failure);
-    return new Promise((resolve, reject) => { this.pending = { resolve, reject }; });
+    return new Promise((resolve, reject) => {
+      this.pending = { resolve, reject };
+    });
   }
   async expect(...expected: number[]): Promise<void> {
     for (let index = 0; index < 60; index++) {
@@ -113,8 +123,11 @@ export async function sendGmailSmtpMessage(request: SendRequest): Promise<void> 
   if (!password) throw new Error('Gmail SMTP app password is missing');
   const message = formatSmtpMessage({ ...request, username });
   const socket = connect({
-    host: GMAIL_HOST, port: GMAIL_PORT, servername: GMAIL_HOST,
-    rejectUnauthorized: true, minVersion: 'TLSv1.2',
+    host: GMAIL_HOST,
+    port: GMAIL_PORT,
+    servername: GMAIL_HOST,
+    rejectUnauthorized: true,
+    minVersion: 'TLSv1.2',
   });
   const replies = new SmtpReplies(socket);
   const timeout = setTimeout(() => socket.destroy(new Error('SMTP timed out')), 12_000);

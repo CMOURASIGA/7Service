@@ -36,18 +36,26 @@ describe('Gmail SMTP welcome email', () => {
     expect(email).toContain('Subject: =?UTF-8?B?');
     expect(email).not.toContain('Olá!');
     const encodedBody = email.split('\r\n\r\n')[1].trim();
-    expect(Buffer.from(encodedBody, 'base64').toString('utf8')).toContain('portal.consultservices.com.br/entrar');
+    expect(Buffer.from(encodedBody, 'base64').toString('utf8')).toContain(
+      'portal.consultservices.com.br/entrar',
+    );
   });
   it('rejects SMTP header injection', () => {
-    expect(() => formatSmtpMessage({
-      username: 'contactconsultservices@gmail.com',
-      recipient: 'recipient@example.com',
-      subject: 'Hello\r\nBCC: malicious@example.com', text: 'test',
-    })).toThrow('Invalid mail subject');
-    expect(() => formatSmtpMessage({
-      username: 'contactconsultservices@gmail.com',
-      recipient: 'a@example.com\r\nBcc: other@example.com',
-      subject: 'test', text: 'test',
-    })).toThrow('Invalid mail address');
+    expect(() =>
+      formatSmtpMessage({
+        username: 'contactconsultservices@gmail.com',
+        recipient: 'recipient@example.com',
+        subject: 'Hello\r\nBCC: malicious@example.com',
+        text: 'test',
+      }),
+    ).toThrow('Invalid mail subject');
+    expect(() =>
+      formatSmtpMessage({
+        username: 'contactconsultservices@gmail.com',
+        recipient: 'a@example.com\r\nBcc: other@example.com',
+        subject: 'test',
+        text: 'test',
+      }),
+    ).toThrow('Invalid mail address');
   });
 });

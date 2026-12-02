@@ -18,7 +18,8 @@ describe('Mercado Pago Orders | assinatura de webhook', () => {
       'x-request-id': requestId,
     });
     expect(verifyMercadoPagoOrderWebhook(url, headers, secret, now)).toEqual({
-      valid: true, orderId,
+      valid: true,
+      orderId,
     });
   });
   it('recusa assinatura ausente, errada e chave não configurada', () => {
@@ -43,9 +44,17 @@ describe('Mercado Pago Orders | assinatura de webhook', () => {
       'x-request-id': requestId,
     });
     expect(verifyMercadoPagoOrderWebhook(url, headers, secret, now + 700_000)).toMatchObject({
-      valid: false, reason: 'signature_expired',
+      valid: false,
+      reason: 'signature_expired',
     });
-    expect(verifyMercadoPagoOrderWebhook(url.replace(orderId, 'ORD01JYH1Z1YJN4HZ8J3Q0RB3YP6E'), headers, secret, now)).toMatchObject({
+    expect(
+      verifyMercadoPagoOrderWebhook(
+        url.replace(orderId, 'ORD01JYH1Z1YJN4HZ8J3Q0RB3YP6E'),
+        headers,
+        secret,
+        now,
+      ),
+    ).toMatchObject({
       valid: false,
     });
   });

@@ -40,7 +40,8 @@ export function verifyCfiscalArchiveResponse(
     typeof response.fileId !== 'string' ||
     !/^[a-zA-Z0-9_-]{15,256}$/.test(response.fileId) ||
     response.receiptSha256 !== receiptSha256
-  ) throw new Error('archive_unconfirmed');
+  )
+    throw new Error('archive_unconfirmed');
   return { fileId: response.fileId };
 }
 
@@ -59,9 +60,12 @@ export async function uploadCfiscalTermsReceipt(input: {
     endpoint.protocol !== 'https:' ||
     endpoint.hostname !== 'script.google.com' ||
     !/^\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(endpoint.pathname) ||
-    endpoint.search || endpoint.hash ||
-    endpoint.username || endpoint.password
-  ) throw new Error('archive_endpoint_not_trusted');
+    endpoint.search ||
+    endpoint.hash ||
+    endpoint.username ||
+    endpoint.password
+  )
+    throw new Error('archive_endpoint_not_trusted');
 
   const payload: ArchiveEnvelope = {
     timestamp: new Date().toISOString(),
@@ -87,7 +91,11 @@ export async function uploadCfiscalTermsReceipt(input: {
 /**
  * Comparação segura usada em testes de contrato e validação local, sem expor HMAC.
  */
-export function isValidArchiveSignature(payload: ArchiveEnvelope, secret: string, signature: string): boolean {
+export function isValidArchiveSignature(
+  payload: ArchiveEnvelope,
+  secret: string,
+  signature: string,
+): boolean {
   if (!/^[a-f0-9]{64}$/i.test(signature)) return false;
   const actual = Buffer.from(signature, 'hex');
   const expected = Buffer.from(signCfiscalArchivePayload(payload, secret), 'hex');

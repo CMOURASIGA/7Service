@@ -2,7 +2,10 @@
 import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/session';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { syncCommanderRevocation, syncCommanderRestoration } from '@/lib/integrations/commander-revocation';
+import {
+  syncCommanderRevocation,
+  syncCommanderRestoration,
+} from '@/lib/integrations/commander-revocation';
 
 /**
  * Explicit recovery of a suspended global identity without an Auth user.
@@ -84,19 +87,32 @@ export async function grantAccessAction(
     revalidatePath('/usuarios/' + identityId);
     // A new central grant does not automatically unblock an earlier remote
     // suspension. Only sync after an independently confirmed ACTIVE grant.
-    const grant = await db.from('user_product_access')
-      .select('client_id,status,subscriptions!user_product_access_subscription_id_fkey(products(code))')
-      .eq('id', newAccessId).eq('identity_id',identityId).maybeSingle();
-    if (grant.error || !grant.data) return {
-      error: 'Concessão registrada, mas confirmação de sincronização indisponível.',
-    };
-    if (grant.data.status === 'ACTIVE' && grant.data.subscriptions?.products?.code === 'COMMANDER7') {
-      const restored = await syncCommanderRestoration({
-        identityId, clientId: grant.data.client_id, productCode: 'COMMANDER7',
-      });
-      if (!restored.confirmed) return {
-        error: 'Concessão central ativa. Sincronização no Commander pendente: use "Sincronizar reativação".',
+    const grant = await db
+      .from('user_product_access')
+      .select(
+        'client_id,status,subscriptions!user_product_access_subscription_id_fkey(products(code))',
+      )
+      .eq('id', newAccessId)
+      .eq('identity_id', identityId)
+      .maybeSingle();
+    if (grant.error || !grant.data)
+      return {
+        error: 'Concessão registrada, mas confirmação de sincronização indisponível.',
       };
+    if (
+      grant.data.status === 'ACTIVE' &&
+      grant.data.subscriptions?.products?.code === 'COMMANDER7'
+    ) {
+      const restored = await syncCommanderRestoration({
+        identityId,
+        clientId: grant.data.client_id,
+        productCode: 'COMMANDER7',
+      });
+      if (!restored.confirmed)
+        return {
+          error:
+            'Concessão central ativa. Sincronização no Commander pendente: use "Sincronizar reativação".',
+        };
     }
     return { error: null };
   } catch (e) {
@@ -399,22 +415,41 @@ export async function resendPendingActivationAction(identityId: string, _form: F
 }
 
 /** Explicit retry for a centrally ACTIVE grant. Commander independently verifies it. */
-export async function retryCommanderRestorationAction(identityId:string, accessId:string, _form:FormData) {
+export async function retryCommanderRestorationAction(
+  identityId: string,
+  accessId: string,
+  _form: FormData,
+) {
   await requirePermission('users.access.manage');
-  const db=createAdminClient();
-  const grant=await db.from('user_product_access')
-    .select('client_id,status,subscriptions!user_product_access_subscription_id_fkey(products(code))')
-    .eq('id',accessId).eq('identity_id',identityId).maybeSingle();
-  if(grant.error || !grant.data || grant.data.status!=='ACTIVE' ||
-    grant.data.subscriptions?.products?.code!=='COMMANDER7')
+  const db = createAdminClient();
+  const grant = await db
+    .from('user_product_access')
+    .select(
+      'client_id,status,subscriptions!user_product_access_subscription_id_fkey(products(code))',
+    )
+    .eq('id', accessId)
+    .eq('identity_id', identityId)
+    .maybeSingle();
+  if (
+    grant.error ||
+    !grant.data ||
+    grant.data.status !== 'ACTIVE' ||
+    grant.data.subscriptions?.products?.code !== 'COMMANDER7'
+  )
     throw new Error('Somente concessão ativa do Commander pode ser sincronizada.');
-  const restored=await syncCommanderRestoration({
-    identityId,clientId:grant.data.client_id,productCode:'COMMANDER7',
+  const restored = await syncCommanderRestoration({
+    identityId,
+    clientId: grant.data.client_id,
+    productCode: 'COMMANDER7',
   });
-  if(!restored.confirmed) {
-    console.warn('[access-regrant] Commander sync not confirmed', {reason:restored.reason});
-    throw new Error('Acesso central ativo, mas sincronização não confirmada ('+restored.reason+').');
+  if (!restored.confirmed) {
+    console.warn('[access-regrant] Commander sync not confirmed', { reason: restored.reason });
+    throw new Error(
+      'Acesso central ativo, mas sincronização não confirmada (' + restored.reason + ').',
+    );
   }
-  revalidatePath('/usuarios/'+identityId);
-  return { success: 'Reativação sincronizada e confirmada no Commander. O acesso permanece ativo.' };
+  revalidatePath('/usuarios/' + identityId);
+  return {
+    success: 'Reativação sincronizada e confirmada no Commander. O acesso permanece ativo.',
+  };
 }

@@ -190,7 +190,8 @@ export function SetPasswordForm({ mode }: { mode: 'invite' | 'recovery' }) {
     let internalStatus: number | null = null;
     try {
       const result = await fetch('/api/auth/internal-access', {
-        credentials: 'same-origin', cache: 'no-store',
+        credentials: 'same-origin',
+        cache: 'no-store',
       });
       internalStatus = result.status;
     } catch {

@@ -44,20 +44,30 @@ export async function POST() {
   try {
     const expectedHash = getCfiscalReceiptHash(receipt);
     const { fileId } = await uploadCfiscalTermsReceipt({
-      receipt, expectedHash, endpoint, secret,
+      receipt,
+      expectedHash,
+      endpoint,
+      secret,
     });
-    return NextResponse.json({
-      ok: true,
-      testOnly: true,
-      fileId,
-      filename: 'CFISCAL-ACEITE-' + receipt.orderId.toLowerCase() + '.json',
-      receiptSha256: expectedHash,
-      manualCleanupRequired: true,
-      paymentsEnabled: false,
-    }, { status: 201, headers });
+    return NextResponse.json(
+      {
+        ok: true,
+        testOnly: true,
+        fileId,
+        filename: 'CFISCAL-ACEITE-' + receipt.orderId.toLowerCase() + '.json',
+        receiptSha256: expectedHash,
+        manualCleanupRequired: true,
+        paymentsEnabled: false,
+      },
+      { status: 201, headers },
+    );
   } catch {
-    return NextResponse.json({
-      ok: false, error: 'archive_diagnostic_failed',
-    }, { status: 503, headers });
+    return NextResponse.json(
+      {
+        ok: false,
+        error: 'archive_diagnostic_failed',
+      },
+      { status: 503, headers },
+    );
   }
 }

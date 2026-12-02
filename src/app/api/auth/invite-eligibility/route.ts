@@ -22,8 +22,11 @@ export async function GET() {
     .select('id,status,email')
     .eq('auth_user_id', user.id)
     .maybeSingle();
-  if (identity.error || !identity.data ||
-      identity.data.email.toLowerCase() !== user.email?.toLowerCase())
+  if (
+    identity.error ||
+    !identity.data ||
+    identity.data.email.toLowerCase() !== user.email?.toLowerCase()
+  )
     return NextResponse.json({ eligible: false }, { status: 403, headers });
 
   // Legacy invitation trigger marked an identity ACTIVE immediately on
@@ -34,19 +37,31 @@ export async function GET() {
   if (!eligible && identity.data.status === 'ACTIVE') {
     const db = createAdminClient();
     const [grants, invitations] = await Promise.all([
-      db.from('user_product_access').select('id')
-        .eq('identity_id', identity.data.id).eq('status', 'PENDING').limit(1),
-      db.from('invitations').select('id,accepted_at')
-        .eq('identity_id', identity.data.id).eq('status', 'ACCEPTED')
-        .order('accepted_at', { ascending: false }).limit(1),
+      db
+        .from('user_product_access')
+        .select('id')
+        .eq('identity_id', identity.data.id)
+        .eq('status', 'PENDING')
+        .limit(1),
+      db
+        .from('invitations')
+        .select('id,accepted_at')
+        .eq('identity_id', identity.data.id)
+        .eq('status', 'ACCEPTED')
+        .order('accepted_at', { ascending: false })
+        .limit(1),
     ]);
     const acceptedAt = invitations.data?.[0]?.accepted_at;
     const age = acceptedAt ? Date.now() - new Date(acceptedAt).getTime() : NaN;
-    eligible = !grants.error && (grants.data?.length ?? 0) === 1 &&
-      !invitations.error && Number.isFinite(age) && age >= 0 && age < 24 * 60 * 60 * 1000;
+    eligible =
+      !grants.error &&
+      (grants.data?.length ?? 0) === 1 &&
+      !invitations.error &&
+      Number.isFinite(age) &&
+      age >= 0 &&
+      age < 24 * 60 * 60 * 1000;
   }
-  if (!eligible)
-    return NextResponse.json({ eligible: false }, { status: 403, headers });
+  if (!eligible) return NextResponse.json({ eligible: false }, { status: 403, headers });
   return NextResponse.json(
     {
       eligible: true,

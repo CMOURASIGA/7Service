@@ -18,19 +18,10 @@ export const CFISCAL_WEEKLY_OFFER = Object.freeze({
 } as const);
 
 export type CommercialPaymentStatus =
-  | 'pending'
-  | 'approved'
-  | 'rejected'
-  | 'cancelled'
-  | 'refunded'
-  | 'charged_back';
+  'pending' | 'approved' | 'rejected' | 'cancelled' | 'refunded' | 'charged_back';
 
 export type CommercialAccessState =
-  | 'AWAITING_PAYMENT'
-  | 'AWAITING_ACCEPTANCE'
-  | 'ACTIVE'
-  | 'EXPIRED'
-  | 'SUSPENDED';
+  'AWAITING_PAYMENT' | 'AWAITING_ACCEPTANCE' | 'ACTIVE' | 'EXPIRED' | 'SUSPENDED';
 
 export type CommercialDecisionInput = {
   paymentStatus: CommercialPaymentStatus;
@@ -84,7 +75,8 @@ export function newCfiscalPeriod(serverNow: Date) {
 /** Renovação manual aprovada com idempotência garantida na transação do Access. */
 export function renewCfiscalPeriod(serverNow: Date, currentExpiry: Date | null) {
   if (!Number.isFinite(serverNow.getTime())) throw new Error('Data do servidor inválida');
-  const base = currentExpiry && currentExpiry.getTime() > serverNow.getTime() ? currentExpiry : serverNow;
+  const base =
+    currentExpiry && currentExpiry.getTime() > serverNow.getTime() ? currentExpiry : serverNow;
   return {
     // Renovação antecipada cria um novo período de 168h APÓS o período corrente.
     // Não forjar uma licença única mais longa, pois entitlement exige 168h exatas.

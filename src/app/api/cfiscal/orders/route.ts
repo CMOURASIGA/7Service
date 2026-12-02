@@ -15,12 +15,11 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * termos jurídicos e credenciais. Nenhuma informação financeira vem do cliente.
  */
 export async function POST(request: NextRequest) {
-  if (process.env.CFISCAL_CHECKOUT_MODE !== 'test' ||
-      process.env.CFISCAL_CHECKOUT_ENABLED !== 'true') {
-    return NextResponse.json(
-      { error: 'checkout_not_enabled' },
-      { status: 503, headers: noStore },
-    );
+  if (
+    process.env.CFISCAL_CHECKOUT_MODE !== 'test' ||
+    process.env.CFISCAL_CHECKOUT_ENABLED !== 'true'
+  ) {
+    return NextResponse.json({ error: 'checkout_not_enabled' }, { status: 503, headers: noStore });
   }
 
   const supabase = await createClient();
@@ -43,8 +42,10 @@ export async function POST(request: NextRequest) {
     .eq('auth_user_id', auth.user.id)
     .eq('status', 'ACTIVE')
     .maybeSingle();
-  if (identityError) return NextResponse.json({ error: 'identity_unavailable' }, { status: 503, headers: noStore });
-  if (!identity) return NextResponse.json({ error: 'identity_required' }, { status: 403, headers: noStore });
+  if (identityError)
+    return NextResponse.json({ error: 'identity_unavailable' }, { status: 503, headers: noStore });
+  if (!identity)
+    return NextResponse.json({ error: 'identity_required' }, { status: 403, headers: noStore });
 
   const { data: membership, error: membershipError } = await admin
     .from('client_memberships')
@@ -53,8 +54,13 @@ export async function POST(request: NextRequest) {
     .eq('client_id', clientId)
     .eq('status', 'ACTIVE')
     .maybeSingle();
-  if (membershipError) return NextResponse.json({ error: 'membership_unavailable' }, { status: 503, headers: noStore });
-  if (!membership) return NextResponse.json({ error: 'client_forbidden' }, { status: 403, headers: noStore });
+  if (membershipError)
+    return NextResponse.json(
+      { error: 'membership_unavailable' },
+      { status: 503, headers: noStore },
+    );
+  if (!membership)
+    return NextResponse.json({ error: 'client_forbidden' }, { status: 403, headers: noStore });
 
   // Proteção adicional: a publicação dos termos é um pré-requisito para
   // oferecer a cobrança. O usuário ainda deve confirmar o aceite por pedido.
@@ -74,7 +80,8 @@ export async function POST(request: NextRequest) {
     client_id: clientId,
     status: 'PENDING',
   });
-  if (insertError) return NextResponse.json({ error: 'order_not_saved' }, { status: 503, headers: noStore });
+  if (insertError)
+    return NextResponse.json({ error: 'order_not_saved' }, { status: 503, headers: noStore });
 
   // Primeiro criar o pedido local e apresentar a versão dos termos.
   // O checkout externo só será gerado em /api/cfiscal/checkout após aceite.

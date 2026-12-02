@@ -18,13 +18,17 @@ test('activated customer is sent to the personal portal, not the admin login', (
 });
 
 test('OTP only confirms mailbox; account activation is finalized after password', () => {
-  const migration = read('supabase/migrations/20261120163800_defer_invite_activation_until_password.sql');
+  const migration = read(
+    'supabase/migrations/20261120163800_defer_invite_activation_until_password.sql',
+  );
   const eligibility = read('src/app/api/auth/invite-eligibility/route.ts');
   const form = read('src/features/auth/components/set-password-form.tsx');
   assert.match(migration, /status='PENDING_INVITE'/);
   assert.match(migration, /UPDATE public\.invitations SET status='ACCEPTED'/);
   assert.match(migration, /UPDATE public\.user_product_access a/);
-  const confirmation = migration.split('CREATE OR REPLACE FUNCTION public.activate_identity_after_auth_confirmation()')[1].split('CREATE OR REPLACE FUNCTION public.activate_identity_after_auth_atomic')[0];
+  const confirmation = migration
+    .split('CREATE OR REPLACE FUNCTION public.activate_identity_after_auth_confirmation()')[1]
+    .split('CREATE OR REPLACE FUNCTION public.activate_identity_after_auth_atomic')[0];
   assert.doesNotMatch(confirmation, /UPDATE public\.identities/);
   assert.match(eligibility, /identity\.data\.status === 'PENDING_INVITE'/);
   assert.match(eligibility, /\.eq\('status', 'PENDING'\)/);

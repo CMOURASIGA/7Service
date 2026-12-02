@@ -29,15 +29,17 @@ export async function GET() {
   }
 
   const admin = createAdminClient() as unknown as SupabaseClient;
-  const checks = await Promise.all(tables.map(async (name) => {
-    try {
-      // LIMIT 0 não lê dados de clientes, mas valida a existência do recurso.
-      const { error } = await admin.from(name).select('id').limit(0);
-      return { table: name, available: !error };
-    } catch {
-      return { table: name, available: false };
-    }
-  }));
+  const checks = await Promise.all(
+    tables.map(async (name) => {
+      try {
+        // LIMIT 0 não lê dados de clientes, mas valida a existência do recurso.
+        const { error } = await admin.from(name).select('id').limit(0);
+        return { table: name, available: !error };
+      } catch {
+        return { table: name, available: false };
+      }
+    }),
+  );
 
   const schemaAvailable = checks.every((check) => check.available);
   const flags = {
@@ -47,14 +49,17 @@ export async function GET() {
   };
   const allCommercialFlagsDisabled = !flags.checkout && !flags.archive && !flags.activation;
 
-  return NextResponse.json({
-    check: 'CFISCAL_ACCESS_COMMERCIAL_READINESS',
-    readOnly: true,
-    noCustomerDataRead: true,
-    cfiscalOwnDatabase: false,
-    accessDatabase: { schemaAvailable, tables: checks },
-    controls: { allCommercialFlagsDisabled, flags },
-    canExecuteTransactionalTests: schemaAvailable,
-    commercialGoLiveApproved: false,
-  }, { status: 200, headers });
+  return NextResponse.json(
+    {
+      check: 'CFISCAL_ACCESS_COMMERCIAL_READINESS',
+      readOnly: true,
+      noCustomerDataRead: true,
+      cfiscalOwnDatabase: false,
+      accessDatabase: { schemaAvailable, tables: checks },
+      controls: { allCommercialFlagsDisabled, flags },
+      canExecuteTransactionalTests: schemaAvailable,
+      commercialGoLiveApproved: false,
+    },
+    { status: 200, headers },
+  );
 }

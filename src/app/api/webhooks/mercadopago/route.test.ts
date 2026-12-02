@@ -30,14 +30,11 @@ const id = 'ORD01JYH1Z1YJN4HZ8J3Q0RB3YP6D';
 const purchase = { id: '11111111-2222-4333-8444-555555555555', status: 'APPROVED' };
 
 function request(body: unknown) {
-  return new NextRequest(
-    'https://7service.example.test/api/webhooks/mercadopago?data.id=' + id,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    },
-  );
+  return new NextRequest('https://7service.example.test/api/webhooks/mercadopago?data.id=' + id, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
 
 const notification = {

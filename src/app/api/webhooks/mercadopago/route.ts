@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { classifyCfiscalOrderReversal, fetchCfiscalOrder, validateCfiscalOrderOwnership, validatePaidCfiscalOrder } from '@/lib/cfiscal/mercado-pago-orders';
+import {
+  classifyCfiscalOrderReversal,
+  fetchCfiscalOrder,
+  validateCfiscalOrderOwnership,
+  validatePaidCfiscalOrder,
+} from '@/lib/cfiscal/mercado-pago-orders';
 import { verifyMercadoPagoOrderWebhook } from '@/lib/cfiscal/order-webhook';
 
 export const runtime = 'nodejs';
@@ -26,15 +31,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: verified.reason }, { status: 401 });
   }
 
-  const body = await request.json().catch(() => null) as {
+  const body = (await request.json().catch(() => null)) as {
     id?: string | number;
     action?: string;
     type?: string;
     live_mode?: boolean;
     data?: { id?: string };
   } | null;
-  if (!body || body.type !== 'order' || body.live_mode !== false ||
-      String(body.data?.id || '').toLowerCase() !== verified.orderId.toLowerCase()) {
+  if (
+    !body ||
+    body.type !== 'order' ||
+    body.live_mode !== false ||
+    String(body.data?.id || '').toLowerCase() !== verified.orderId.toLowerCase()
+  ) {
     return NextResponse.json({ error: 'unexpected_event' }, { status: 400 });
   }
 
@@ -73,15 +82,21 @@ export async function POST(request: NextRequest) {
     if (!/^[a-z0-9_-]{1,128}$/i.test(eventId)) {
       return NextResponse.json({ error: 'invalid_event_id' }, { status: 400 });
     }
-    const { error: storeError } = await admin.from('cfiscal_webhook_events').upsert({
-      event_provider_id: eventId,
-      mp_order_id: verified.orderId,
-      event_type: String(body.action || 'order.unknown').slice(0, 100),
-      order_id: purchase.id,
-      status: paid || reversalReason ? 'RETRY' : 'REJECTED',
-      error_code: paid ? 'license_activation_not_enabled' :
-        reversalReason ? 'reversal_not_enabled' : 'order_not_confirmed',
-    }, { onConflict: 'event_provider_id' });
+    const { error: storeError } = await admin.from('cfiscal_webhook_events').upsert(
+      {
+        event_provider_id: eventId,
+        mp_order_id: verified.orderId,
+        event_type: String(body.action || 'order.unknown').slice(0, 100),
+        order_id: purchase.id,
+        status: paid || reversalReason ? 'RETRY' : 'REJECTED',
+        error_code: paid
+          ? 'license_activation_not_enabled'
+          : reversalReason
+            ? 'reversal_not_enabled'
+            : 'order_not_confirmed',
+      },
+      { onConflict: 'event_provider_id' },
+    );
     if (storeError) throw new Error('event_persistence_failed');
 
     if (reversalReason) {
@@ -97,7 +112,8 @@ export async function POST(request: NextRequest) {
         p_reason: reversalReason,
       });
       if (reversalError) throw new Error('license_reversal_failed');
-      const { error: completedError } = await admin.from('cfiscal_webhook_events')
+      const { error: completedError } = await admin
+        .from('cfiscal_webhook_events')
         .update({ status: 'PROCESSED', processed_at: new Date().toISOString(), error_code: null })
         .eq('event_provider_id', eventId);
       if (completedError) throw new Error('reversal_event_update_failed');
@@ -118,9 +134,11 @@ export async function POST(request: NextRequest) {
 
     // Trava explícita para homologação: jamais ativar por uma simples mudança
     // de checkout. A operação só é executada após conferir a API Orders.
-    if (process.env.CFISCAL_LICENSE_ACTIVATION_ENABLED !== 'true' ||
-        process.env.CFISCAL_CHECKOUT_ENABLED !== 'true' ||
-        process.env.CFISCAL_ARCHIVE_ENABLED !== 'true') {
+    if (
+      process.env.CFISCAL_LICENSE_ACTIVATION_ENABLED !== 'true' ||
+      process.env.CFISCAL_CHECKOUT_ENABLED !== 'true' ||
+      process.env.CFISCAL_ARCHIVE_ENABLED !== 'true'
+    ) {
       return NextResponse.json(
         { error: 'license_activation_not_enabled', licenseActivated: false },
         { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '900' } },
@@ -135,12 +153,14 @@ export async function POST(request: NextRequest) {
     );
     if (activationError || !activation) throw new Error('license_finalization_failed');
 
-    const { error: completionError } = await admin.from('cfiscal_webhook_events')
+    const { error: completionError } = await admin
+      .from('cfiscal_webhook_events')
       .update({
         status: 'PROCESSED',
         processed_at: new Date().toISOString(),
         error_code: null,
-      }).eq('event_provider_id', eventId);
+      })
+      .eq('event_provider_id', eventId);
     if (completionError) throw new Error('event_completion_failed');
 
     return NextResponse.json(
