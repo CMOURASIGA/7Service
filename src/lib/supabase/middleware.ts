@@ -63,6 +63,12 @@ export async function updateSession(request: NextRequest) {
     return response;
   }
 
+  // Public only at the proxy. The webhook handler authenticates the signed event;
+  // no authorization or license is granted by reaching this route.
+  if (request.nextUrl.pathname === '/api/webhooks/mercadopago' && request.method === 'POST') {
+    return response;
+  }
+
   // This endpoint owns its exact HTTP 401/403/200 JSON contract.
   // Never intercept it with the generic API authentication response.
   if (request.nextUrl.pathname === '/api/auth/internal-access' && request.method === 'GET') {
