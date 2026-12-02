@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-import { buildCfiscalOrder, createCfiscalOrder, fetchCfiscalOrder, validateCfiscalOrderOwnership, validatePaidCfiscalOrder } from './mercado-pago-orders';
+import { buildCfiscalOrder, classifyCfiscalOrderReversal, createCfiscalOrder, fetchCfiscalOrder, validateCfiscalOrderOwnership, validatePaidCfiscalOrder } from './mercado-pago-orders';
 
 const input = {
   orderId: '11111111-2222-4333-8444-555555555555',
@@ -37,6 +37,22 @@ describe('CFiscal Orders API', () => {
     expect(fn.mock.calls[0][1].headers['X-Idempotency-Key']).toBe(input.orderId);
     expect(fn.mock.calls[0][1].headers.Authorization).toBe('Bearer SOMENTE-TESTE');
   });
+  it('classifica chargeback e reembolsos consultados na Orders API', () => {
+    const base = {
+      id,
+      external_reference: input.orderId,
+      total_amount: '100.00',
+      currency: 'BRL',
+    };
+    expect(classifyCfiscalOrderReversal({ ...base, status: 'charged_back', status_detail: 'in_process' })).toBe('CHARGED_BACK');
+    expect(classifyCfiscalOrderReversal({ ...base, status: 'charged_back', status_detail: 'settled' })).toBe('CHARGED_BACK');
+    expect(classifyCfiscalOrderReversal({ ...base, status: 'refunded', status_detail: 'refunded' })).toBe('REFUNDED');
+    expect(classifyCfiscalOrderReversal({ ...base, status: 'processed', status_detail: 'partially_refunded' })).toBe('REFUNDED');
+    expect(classifyCfiscalOrderReversal({ ...base, status: 'canceled', status_detail: 'expired' })).toBe('CANCELLED');
+    expect(classifyCfiscalOrderReversal({ ...base, status: 'processed', status_detail: 'accredited' })).toBeNull();
+    expect(classifyCfiscalOrderReversal({ ...base, status: 'created' })).toBeNull();
+  });
+
   it('consulta ordem mas jamais aceita pagamento apenas pelo webhook', async () => {
     const order = {
       id, status: 'processed', status_detail: 'accredited', total_amount: '100.00', total_paid_amount: '100.00',
