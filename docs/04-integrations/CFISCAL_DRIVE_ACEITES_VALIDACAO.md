@@ -82,3 +82,11 @@ Data: 02/12/2026 | Conta proprietária: `contactconsultservices@gmail.com`
 - Verificar que o arquivo `CFISCAL-ACEITE-{UUID}.json` foi criado na pasta `termo` e que `receiptSha256` e `fileId` conferem. Mover manualmente esse arquivo sintético para a lixeira ao final. Caso 503, investigar diferença entre segredo no Google e na Vercel, URL/implantação ou limites Apps Script, sem enviar a chave ou logs sensíveis ao chat.
 - **Não configurar** `CFISCAL_ARCHIVE_ENABLED` ou `CFISCAL_CHECKOUT_ENABLED` para este diagnóstico.
 - Falta homologar pedido, aceite persistido, arquivamento real, reconciliação de Order e ativação de licença em banco isolado.
+
+## CT-DRIVE-HTTP-ACCESS-01 | Resultado observado em 02/12/2026 16h07 (America/Sao_Paulo)
+- **APROVADO quanto ao transporte e confirmação remota**, conforme evidência visual enviada pelo operador.
+- Access Preview `develop` respondeu HTTP `201`, `ok:true`, `testOnly:true`, `paymentsEnabled:false`, `manualCleanupRequired:true`.
+- Retornou `fileId`, `filename` (prefixo `CFISCAL-ACEITE-`, extensão `.json`) e `receiptSha256`, evidenciando confirmação pela integração assinada.
+- Teste anterior no Apps Script já aprovou gravação, HMAC, hash, idempotência e rejeição de assinatura inválida.
+- **Pendente de evidência**: inspeção direta do conteúdo/hash do arquivo na pasta `termo` pelo proprietário, seguida de envio manual à lixeira. A conta Google conectada ao ChatGPT não tem acesso à pasta privada.
+- Este teste **não** valida uma compra comercial, autorização pública do usuário final, processamento transacional do Mercado Pago, aceite real ou prazo da licença; esses componentes permanecem bloqueados e devem ser homologados em banco isolado.
