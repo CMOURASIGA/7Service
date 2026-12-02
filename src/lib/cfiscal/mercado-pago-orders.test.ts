@@ -39,16 +39,19 @@ describe('CFiscal Orders API', () => {
   });
   it('consulta ordem mas jamais aceita pagamento apenas pelo webhook', async () => {
     const order = {
-      id, status: 'processed', total_amount: '100.00', total_paid_amount: '100.00',
+      id, status: 'processed', status_detail: 'accredited', total_amount: '100.00', total_paid_amount: '100.00',
       currency: 'BRL', external_reference: input.orderId,
       integration_data: { application_id: '2007781784136733' },
       user_id: '3898260684', live_mode: false,
+      transactions: { payments: [{ status: 'processed', status_detail: 'accredited' }] },
     };
     const fn = vi.fn().mockResolvedValue({ ok: true, json: async () => order });
     expect(await fetchCfiscalOrder(id, { accessToken: 'TEST', fetchFn: fn as unknown as typeof fetch })).toEqual(order);
     const expected = {orderId: input.orderId,applicationId:'2007781784136733',sellerUserId:'3898260684'};
     expect(validatePaidCfiscalOrder(order, expected)).toBe(true);
     expect(validatePaidCfiscalOrder({ ...order, total_paid_amount: '0.00' }, expected)).toBe(false);
+    expect(validatePaidCfiscalOrder({ ...order, status_detail: 'partially_refunded' }, expected)).toBe(false);
+    expect(validatePaidCfiscalOrder({ ...order, transactions: { payments: [{ status: 'processing' }] } }, expected)).toBe(false);
     expect(validatePaidCfiscalOrder({ ...order, external_reference: 'outra-compra' }, expected)).toBe(false);
     expect(validatePaidCfiscalOrder({ ...order, status: 'created' }, expected)).toBe(false);
     expect(validatePaidCfiscalOrder({ ...order, live_mode: true }, expected)).toBe(false);
