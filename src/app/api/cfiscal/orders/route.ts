@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { createCfiscalOrder } from '@/lib/cfiscal/mercado-pago-orders';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 
@@ -57,9 +56,6 @@ export async function POST(request: NextRequest) {
   if (membershipError) return NextResponse.json({ error: 'membership_unavailable' }, { status: 503, headers: noStore });
   if (!membership) return NextResponse.json({ error: 'client_forbidden' }, { status: 403, headers: noStore });
 
-  const token = process.env.MERCADOPAGO_ACCESS_TOKEN_TEST;
-  if (!token) return NextResponse.json({ error: 'payment_not_configured' }, { status: 503, headers: noStore });
-
   // Proteção adicional: a publicação dos termos é um pré-requisito para
   // oferecer a cobrança. O usuário ainda deve confirmar o aceite por pedido.
   const { data: activeTerms, error: termsError } = await admin
@@ -80,27 +76,10 @@ export async function POST(request: NextRequest) {
   });
   if (insertError) return NextResponse.json({ error: 'order_not_saved' }, { status: 503, headers: noStore });
 
-  try {
-    const baseUrl = new URL(request.url).origin;
-    const payment = await createCfiscalOrder({
-      orderId,
-      payerEmail: auth.user.email,
-      successUrl: baseUrl + '/meus-sistemas?cfiscal_payment=return',
-      pendingUrl: baseUrl + '/meus-sistemas?cfiscal_payment=pending',
-      failureUrl: baseUrl + '/meus-sistemas?cfiscal_payment=failed',
-    }, { accessToken: token });
-
-    const { error: updateError } = await admin.from('cfiscal_checkout_orders')
-      .update({ mp_order_id: payment.id, checkout_url: payment.checkoutUrl })
-      .eq('id', orderId).eq('status', 'PENDING');
-    if (updateError) throw new Error('order_update_failed');
-
-    return NextResponse.json(
-      { orderId, checkoutUrl: payment.checkoutUrl, termsAcceptanceRequired: true },
-      { status: 201, headers: noStore },
-    );
-  } catch {
-    // Fail closed: nenhum link é devolvido se MP e Access não concordarem.
-    return NextResponse.json({ error: 'checkout_unavailable' }, { status: 503, headers: noStore });
-  }
+  // Primeiro criar o pedido local e apresentar a versão dos termos.
+  // O checkout externo só será gerado em /api/cfiscal/checkout após aceite.
+  return NextResponse.json(
+    { orderId, termsVersionId: activeTerms.id, termsAcceptanceRequired: true },
+    { status: 201, headers: noStore },
+  );
 }
