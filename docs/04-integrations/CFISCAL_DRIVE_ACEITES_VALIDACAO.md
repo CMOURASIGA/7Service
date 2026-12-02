@@ -44,3 +44,10 @@ Data: 02/12/2026 | Conta proprietária: `contactconsultservices@gmail.com`
 - Rotas comerciais foram implementadas na branch `develop`; deploy mais recente pode estar bloqueado por limite diário da Vercel.
 - O HMAC oferece autenticação de origem do payload e integridade, mas não substitui a política de acesso privada do Drive.
 - A versão definitiva do contrato, conservação, atendimento de direitos dos titulares e cancelamento/reembolso exigem revisão jurídica.
+
+## Implantação recebida do proprietário em 02/12/2026
+- URL do Google Apps Script: `https://script.google.com/macros/s/AKfycbyjeAz72fx3eV3Tp6oC-Mt34X4CZRO-z7gOxlS3JSqV0zk1VSrPojBORENmSiEqwTOF/exec`
+- URL cadastrada na Vercel `7service`, variável `CFISCAL_GOOGLE_ARCHIVE_URL`, Preview / branch `develop`.
+- A gravação local de arquivo técnico pelo Apps Script foi validada pelo proprietário; ainda não foi homologado o POST assinado a partir do Access.
+- Pendente: configurar `CFISCAL_GOOGLE_ARCHIVE_SECRET` na Vercel com o valor existente em Propriedades do Script, sem enviar a terceiros.
+- Não habilitar `CFISCAL_ARCHIVE_ENABLED` nem `CFISCAL_CHECKOUT_ENABLED` antes de executar teste de integração e homologação do banco isolado.
