@@ -42,8 +42,9 @@ describe('CFiscal | licenciamento semanal',()=>{
     expect(decideCfiscalAccess({...base,paidPlanCode:'CFISCAL-INVALID'})).toBe('SUSPENDED');
   });
   it('renovação antecipada soma 7 dias ao prazo atual; vencida começa no momento atual',()=>{
-    expect(renewCfiscalPeriod(new Date('2026-12-08T12:00:00Z'),new Date(period.end)).end)
-      .toBe('2026-12-16T12:00:00.000Z');
+    const early=renewCfiscalPeriod(new Date('2026-12-08T12:00:00Z'),new Date(period.end));
+    expect(early.start).toBe('2026-12-09T12:00:00.000Z');
+    expect(early.end).toBe('2026-12-16T12:00:00.000Z');
     expect(renewCfiscalPeriod(new Date('2026-12-20T12:00:00Z'),new Date(period.end)).end)
       .toBe('2026-12-27T12:00:00.000Z');
   });
