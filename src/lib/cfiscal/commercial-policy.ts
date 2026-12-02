@@ -86,7 +86,9 @@ export function renewCfiscalPeriod(serverNow: Date, currentExpiry: Date | null) 
   if (!Number.isFinite(serverNow.getTime())) throw new Error('Data do servidor inválida');
   const base = currentExpiry && currentExpiry.getTime() > serverNow.getTime() ? currentExpiry : serverNow;
   return {
-    start: serverNow.toISOString(),
+    // Renovação antecipada cria um novo período de 168h APÓS o período corrente.
+    // Não forjar uma licença única mais longa, pois entitlement exige 168h exatas.
+    start: base.toISOString(),
     end: new Date(base.getTime() + CFISCAL_WEEKLY_OFFER.durationMs).toISOString(),
   };
 }
