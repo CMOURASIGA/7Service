@@ -69,7 +69,7 @@ create table if not exists public.cfiscal_license_periods (
   status text not null default 'ACTIVE'
     check (status in ('ACTIVE','SUSPENDED','REVOKED')),
   created_at timestamptz not null default now(),
-  check (ends_at > starts_at)
+  check (ends_at = starts_at + interval '168 hours')
 );
 create index if not exists idx_cfiscal_license_identity_vigencia on public.cfiscal_license_periods(identity_id,ends_at desc);
 
