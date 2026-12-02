@@ -140,3 +140,18 @@ export function validatePaidCfiscalOrder(
     order.transactions.payments.some((p) =>
       p.status === 'processed' && p.status_detail === 'accredited');
 }
+
+/** Classifica reversões usando o estado atual consultado na Orders API.
+ * Uma contestação suspende o direito de acesso até reconciliação posterior.
+ */
+export function classifyCfiscalOrderReversal(
+  order: MercadoPagoOrder,
+): 'REFUNDED' | 'CANCELLED' | 'CHARGED_BACK' | null {
+  if (order.status === 'charged_back') return 'CHARGED_BACK';
+  if (order.status === 'refunded' ||
+      (order.status === 'processed' && order.status_detail === 'partially_refunded')) {
+    return 'REFUNDED';
+  }
+  if (order.status === 'canceled') return 'CANCELLED';
+  return null;
+}
