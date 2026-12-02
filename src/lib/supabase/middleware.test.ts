@@ -69,6 +69,16 @@ describe('authentication middleware HTTP contract', () => {
     expect(response.status).toBe(401);
   });
 
+  it('allows only POST notification to reach the signed Mercado Pago webhook', async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
+    const endpoint = 'https://7service.example.test/api/webhooks/mercadopago';
+    const post = await updateSession(new NextRequest(endpoint, { method: 'POST' }));
+    const get = await updateSession(new NextRequest(endpoint, { method: 'GET' }));
+    expect(post.status).toBe(200);
+    expect(post.headers.get('location')).toBeNull();
+    expect(get.status).toBe(401);
+  });
+
   it('keeps other unauthenticated administrative endpoints protected', async () => {
     mocks.getUser.mockResolvedValue({ data: { user: null } });
     const response = await updateSession(
