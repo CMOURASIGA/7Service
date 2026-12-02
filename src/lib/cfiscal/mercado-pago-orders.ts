@@ -108,17 +108,35 @@ export async function fetchCfiscalOrder(
   return order;
 }
 
-export function validatePaidCfiscalOrder(
+export type CfiscalOrderExpected = {
+  orderId: string;
+  applicationId: string;
+  sellerUserId: string;
+};
+
+/** Validação do titular sem exigir estado de pagamento, para tratar estornos. */
+export function validateCfiscalOrderOwnership(
   order: MercadoPagoOrder,
-  expected: { orderId: string; applicationId: string; sellerUserId: string },
+  expected: CfiscalOrderExpected,
 ): boolean {
-  // Comparação contra pedido previamente armazenado no Access, nunca contra o body do webhook.
   return order.external_reference === expected.orderId &&
-    order.status === 'processed' &&
     order.total_amount === '100.00' &&
-    order.total_paid_amount === '100.00' &&
     order.currency === 'BRL' &&
     String(order.integration_data?.application_id || '') === expected.applicationId &&
     String(order.user_id || '') === expected.sellerUserId &&
     order.live_mode === false;
+}
+
+export function validatePaidCfiscalOrder(
+  order: MercadoPagoOrder,
+  expected: CfiscalOrderExpected,
+): boolean {
+  // Um reembolso parcial pode manter status 'processed'. Exigir 'accredited'.
+  return validateCfiscalOrderOwnership(order, expected) &&
+    order.status === 'processed' &&
+    order.status_detail === 'accredited' &&
+    order.total_paid_amount === '100.00' &&
+    Array.isArray(order.transactions?.payments) &&
+    order.transactions.payments.some((p) =>
+      p.status === 'processed' && p.status_detail === 'accredited');
 }
