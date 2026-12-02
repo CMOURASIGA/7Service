@@ -1,0 +1,55 @@
+# CFiscal | Comercial no Access sem banco próprio do CFiscal
+
+**Versão:** 2026-12-02 | **Branch:** develop
+**Situação:** implementação versionada, não homologada para cobrança ou licença real.
+
+## Arquitetura confirmada
+- CFiscal: navegador, LocalStorage, múltiplas empresas analisadas, XMLs e relatórios locais. **Não existe nem será criado Supabase exclusivo do CFiscal.**
+- Access Management Service: repositório central que já possui autenticação e persistência de `identities`, `clients`, `client_memberships`, `products` e `user_product_access`; metadados comerciais CFiscal ficam no **mesmo banco central do Access**, quando aprovados.
+- Google Drive: pasta restrita `termo`, comprovante de aceite gerado via Apps Script, integração HTTP homologada com dados sintéticos.
+- Mercado Pago: Orders API, cobrança única R$ 100, renovação manual; pagamento ainda desabilitado.
+
+## Componentes preparados
+- `20261202180000_cfiscal_weekly_checkout.sql`: metadados comerciais de pedido, versão de termos, aceite, notificações e licenças.
+- `20261202193000_cfiscal_finalize_paid_order.sql`: função transacional `cfiscal_finalize_paid_order(order_uuid, mp_order_id)`.
+- `src/app/api/webhooks/mercadopago/route.ts`: reconciliação server-to-server com MP e invocação do RPC somente quando há pagamento validado e 3 flags ativas.
+- `src/app/api/cfiscal/entitlement/route.ts`: consulta nominal ao direito de acesso, com datas no servidor e recibo arquivado.
+- `src/app/api/cfiscal/orders/route.ts`, `terms/accept`, `terms/archive`, `checkout`: fluxo comercial preparado, desabilitado.
+- `src/app/api/cfiscal/diagnostics/archive/route.ts`: diagnóstico sintético do Access para o Drive aprovado manualmente.
+
+## Garantias de finalização transacional
+- Única ativação por pedido (`unique(order_id)`).
+- Bloqueio de linha do pedido e da identidade para serializar compras simultâneas.
+- Valida valor R$ 100, BRL, plano semanal, identificador da Order MP, comprador ativo, vínculo com cliente e comprovante de aceite arquivado.
+- Se houver uma licença ativa, nova compra confirmada inicia um **novo** período de 168 horas no vencimento anterior, evitando perda de dias.
+- RPC usa `SECURITY DEFINER`, invocação restrita ao `service_role`, sem acesso público via PostgREST.
+- A validação do status financeiro deve ocorrer no backend, por consulta direta à API Orders antes do RPC.
+
+## Bloqueios para produção
+1. **Migration não aplicada** ao banco principal do Access. O usuário não autorizou mutação do ambiente operacional; não criar banco separado do CFiscal.
+2. **Reembolso, contestação e chargeback**: implementar e homologar revogação/suspensão da licença no evento correspondente, com reconciliação segura. A versão atual não deve ser liberada para cobrança real.
+3. **Confirmar payload real da Orders API** em ambiente de teste seguro e credenciais válidas; validar campos retornados, seller e application ID. Segundo a documentação do Mercado Pago, certas operações de Orders API exigem usuários de teste com credenciais adequadas, e não são equivalentes ao antigo Checkout Preferences.
+4. **Termos jurídicos definitivos**: criar versão vigente com hash real, revisar aceites e políticas de privacidade e reembolso. Teste anterior empregou hash sintético `aaaaaaaa...`.
+5. **Persistência comercial na UI**: ligação do CFiscal ao Access para login e proteção do processamento e das telas. LocalStorage não pode ser autoridade sobre licença ou vencimento.
+6. **Idempotência e reprocessamento de eventos**: validar Webhook em duplicidade, eventos fora de ordem e correção em caso de falha ao atualizar o status do evento após RPC.
+7. Testes em ambiente isolado ou com estratégia segura de homologação do banco Access. Não aplicar migration com dados reais apenas para testar.
+
+## Feature flags mantidas desligadas
+- `CFISCAL_CHECKOUT_ENABLED`
+- `CFISCAL_ARCHIVE_ENABLED`
+- `CFISCAL_LICENSE_ACTIVATION_ENABLED`
+
+Não alterar estas variáveis até aprovação do roteiro comercial. Não criar novo Supabase para o CFiscal.
+
+## Cenários essenciais de homologação
+| ID | Cenário | Resultado |
+|---|---|---|
+| AC-COM-01 | Pedido pendente | Licença não concedida |
+| AC-COM-02 | Pedido confirmado por API Orders e termos arquivados | Exatamente 168h |
+| AC-COM-03 | Webhook repetido | Mesmo licenseId e mesmo vencimento |
+| AC-COM-04 | Duas compras confirmadas simultaneamente | Períodos sequenciais, sem sobreposição |
+| AC-COM-05 | Renovação manual antes do vencimento | Nova vigência começa no vencimento antigo |
+| AC-COM-06 | Sem aceite, comprador suspenso ou vínculo inativo | Falha, nenhuma licença |
+| AC-COM-07 | Reembolso/chargeback | Revogação ou suspensão e bloqueio de acesso |
+| AC-COM-08 | Usuário manipula hora no navegador ou LocalStorage | Nenhum acesso indevido |
+| AC-COM-09 | Uma licença, múltiplos CNPJs analisados | Permitido, sem mistura de dados |
