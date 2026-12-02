@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { fetchCfiscalOrder, validateCfiscalOrderOwnership, validatePaidCfiscalOrder } from '@/lib/cfiscal/mercado-pago-orders';
+import { classifyCfiscalOrderReversal, fetchCfiscalOrder, validateCfiscalOrderOwnership, validatePaidCfiscalOrder } from '@/lib/cfiscal/mercado-pago-orders';
 import { verifyMercadoPagoOrderWebhook } from '@/lib/cfiscal/order-webhook';
 
 export const runtime = 'nodejs';
@@ -68,10 +68,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'order_ownership_mismatch' }, { status: 422 });
     }
     const paid = validatePaidCfiscalOrder(order, expected);
-    const reversalReason = order.status === 'refunded' ||
-      (order.status === 'processed' && order.status_detail === 'partially_refunded')
-      ? 'REFUNDED'
-      : order.status === 'canceled' ? 'CANCELLED' : null;
+    const reversalReason = classifyCfiscalOrderReversal(order);
     const eventId = String(body.id || '');
     if (!/^[a-z0-9_-]{1,128}$/i.test(eventId)) {
       return NextResponse.json({ error: 'invalid_event_id' }, { status: 400 });
