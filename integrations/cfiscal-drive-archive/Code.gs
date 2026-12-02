@@ -1,0 +1,109 @@
+/**
+ * CFiscal / Google Apps Script.
+ * Projeto criado e implantado como Web App PELA CONTA PROPRIETÁRIA DA PASTA.
+ * Script Properties:
+ * - CFISCAL_FOLDER_ID: ID da pasta privada "termo"
+ * - CFISCAL_ARCHIVE_SHARED_SECRET: segredo aleatório de >= 32 caracteres
+ *
+ * Deploy: Execute as: Me | Who has access: Anyone.
+ * A URL recebe apenas envelopes com HMAC-SHA256, timestamp curto e ordem UUID.
+ * Nunca colocar tokens, informações fiscais, CPF/CNPJ ou XMLs neste código.
+ */
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    if (!e || !e.postData || typeof e.postData.contents !== 'string' ||
+        e.postData.contents.length > 12000) {
+      return respond_({ ok: false, error: 'invalid_payload' });
+    }
+    var config = PropertiesService.getScriptProperties();
+    var folderId = config.getProperty('CFISCAL_FOLDER_ID');
+    var secret = config.getProperty('CFISCAL_ARCHIVE_SHARED_SECRET');
+    if (!folderId || !secret || secret.length < 32) {
+      return respond_({ ok: false, error: 'archive_not_configured' });
+    }
+
+    var envelope = JSON.parse(e.postData.contents);
+    var payload = envelope && envelope.payload;
+    var signature = envelope && envelope.signature;
+    if (!payload || !payload.receipt || typeof signature !== 'string' ||
+        !/^[a-f0-9]{64}$/i.test(signature)) {
+      return respond_({ ok: false, error: 'invalid_envelope' });
+    }
+    var expected = hex_(Utilities.computeHmacSha256Signature(JSON.stringify(payload), secret));
+    if (!constantTimeEquals_(expected, signature.toLowerCase())) {
+      return respond_({ ok: false, error: 'invalid_signature' });
+    }
+    var time = new Date(payload.timestamp).getTime();
+    if (!isFinite(time) || Math.abs(Date.now() - time) > 5 * 60 * 1000) {
+      return respond_({ ok: false, error: 'signature_expired' });
+    }
+
+    var receipt = payload.receipt;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(receipt.orderId || '') ||
+        !/^[0-9a-f-]{36}$/i.test(receipt.identityId || '') ||
+        !/^[0-9a-f-]{36}$/i.test(receipt.termsVersionId || '') ||
+        !/^[a-f0-9]{64}$/i.test(receipt.termsSha256 || '') ||
+        receipt.contractAccepted !== true ||
+        receipt.risksAcknowledged !== true ||
+        !isFinite(new Date(receipt.acceptedAt).getTime())) {
+      return respond_({ ok: false, error: 'invalid_receipt' });
+    }
+    if (!/^[a-f0-9]{64}$/i.test(payload.receiptSha256 || '') ||
+        hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(receipt), Utilities.Charset.UTF_8)) !== payload.receiptSha256) {
+      return respond_({ ok: false, error: 'receipt_hash_mismatch' });
+    }
+    if (!lock.tryLock(15000)) {
+      return respond_({ ok: false, error: 'archive_busy' });
+    }
+    var folder = DriveApp.getFolderById(folderId);
+    var name = 'CFISCAL-ACEITE-' + receipt.orderId.toLowerCase() + '.json';
+    var existing = folder.getFilesByName(name);
+    while (existing.hasNext()) {
+      var file = existing.next();
+      try {
+        var prior = JSON.parse(file.getBlob().getDataAsString('UTF-8'));
+        if (prior.receiptSha256 !== payload.receiptSha256) {
+          return respond_({ ok: false, error: 'archive_conflict' });
+        }
+        return respond_({ ok: true, fileId: file.getId(), receiptSha256: prior.receiptSha256, duplicate: true });
+      } catch (parseError) {
+        return respond_({ ok: false, error: 'archive_existing_invalid' });
+      }
+    }
+
+    var document = {
+      schema: 'cfiscal.terms-receipt.v1',
+      receiptSha256: payload.receiptSha256,
+      receipt: receipt,
+      storedAt: new Date().toISOString(),
+    };
+    var created = folder.createFile(
+      Utilities.newBlob(JSON.stringify(document, null, 2), 'application/json', name)
+    );
+    return respond_({ ok: true, fileId: created.getId(), receiptSha256: payload.receiptSha256, duplicate: false });
+  } catch (error) {
+    return respond_({ ok: false, error: 'archive_failed' });
+  } finally {
+    try { if (lock.hasLock()) lock.releaseLock(); } catch (ignored) {}
+  }
+}
+
+function hex_(bytes) {
+  return bytes.map(function (b) {
+    var unsigned = (b + 256) % 256;
+    return ('0' + unsigned.toString(16)).slice(-2);
+  }).join('');
+}
+
+function constantTimeEquals_(a, b) {
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function respond_(value) {
+  return ContentService.createTextOutput(JSON.stringify(value))
+    .setMimeType(ContentService.MimeType.JSON);
+}
