@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-import { buildCfiscalOrder, createCfiscalOrder, fetchCfiscalOrder, validatePaidCfiscalOrder } from './mercado-pago-orders';
+import { buildCfiscalOrder, createCfiscalOrder, fetchCfiscalOrder, validateCfiscalOrderOwnership, validatePaidCfiscalOrder } from './mercado-pago-orders';
 
 const input = {
   orderId: '11111111-2222-4333-8444-555555555555',
@@ -51,6 +51,8 @@ describe('CFiscal Orders API', () => {
     expect(validatePaidCfiscalOrder(order, expected)).toBe(true);
     expect(validatePaidCfiscalOrder({ ...order, total_paid_amount: '0.00' }, expected)).toBe(false);
     expect(validatePaidCfiscalOrder({ ...order, status_detail: 'partially_refunded' }, expected)).toBe(false);
+    expect(validateCfiscalOrderOwnership({ ...order, status: 'refunded', status_detail: 'refunded' }, expected)).toBe(true);
+    expect(validatePaidCfiscalOrder({ ...order, status: 'refunded', status_detail: 'refunded' }, expected)).toBe(false);
     expect(validatePaidCfiscalOrder({ ...order, transactions: { payments: [{ status: 'processing' }] } }, expected)).toBe(false);
     expect(validatePaidCfiscalOrder({ ...order, external_reference: 'outra-compra' }, expected)).toBe(false);
     expect(validatePaidCfiscalOrder({ ...order, status: 'created' }, expected)).toBe(false);
