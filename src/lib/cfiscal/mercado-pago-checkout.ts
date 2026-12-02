@@ -49,7 +49,7 @@ export function buildCfiscalPreference(input: CheckoutPreferenceInput) {
 
 export async function createCfiscalCheckoutPreference(
   input: CheckoutPreferenceInput,
-  params: { accessToken: string; fetchFn?: typeof fetch },
+  params: { accessToken: string; mode: "test" | "production"; fetchFn?: typeof fetch },
 ): Promise<CheckoutPreferenceResult> {
   if (!params.accessToken) throw new Error('Credencial privada do Mercado Pago ausente');
   const body=buildCfiscalPreference(input);
@@ -65,7 +65,7 @@ export async function createCfiscalCheckoutPreference(
   });
   if(!res.ok)throw new Error('Falha ao criar preferência Mercado Pago (HTTP '+res.status+')');
   const response=await res.json() as {id?:string;init_point?:string;sandbox_init_point?:string};
-  const checkoutUrl=response.init_point;
+  const checkoutUrl=params.mode==="test"?response.sandbox_init_point:response.init_point;
   if(!response.id||!checkoutUrl||!new URL(checkoutUrl).hostname.endsWith('mercadopago.com.br')){
     throw new Error('Retorno do Mercado Pago não contém preferência e URL válidas');
   }
