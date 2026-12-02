@@ -27,8 +27,8 @@
 
 ## Bloqueios para produção
 1. **Migration não aplicada** ao banco principal do Access. O usuário não autorizou mutação do ambiente operacional; não criar banco separado do CFiscal.
-2. **Reembolso, contestação e chargeback**: implementar e homologar revogação/suspensão da licença no evento correspondente, com reconciliação segura. A versão atual não deve ser liberada para cobrança real.
-3. **Confirmar payload real da Orders API** em ambiente de teste seguro e credenciais válidas; validar campos retornados, seller e application ID. Segundo a documentação do Mercado Pago, certas operações de Orders API exigem usuários de teste com credenciais adequadas, e não são equivalentes ao antigo Checkout Preferences.
+2. **Reembolso, cancelamento e contestação**: a revogação por status `refunded`, `canceled` e `processed/partially_refunded` foi preparada no RPC `cfiscal_revoke_order` (migration `20261202200000_cfiscal_revoke_order.sql`) e webhook, porém **não foi homologada** em banco. Contestação/chargeback por eventos próprios ainda exige mapeamento oficial. Sem liberação para cobrança real.
+3. **Confirmar payload real da Orders API** em ambiente de teste seguro e credenciais válidas; validar campos retornados, seller e application ID. Segundo a documentação do Mercado Pago, certas operações de Orders API exigem usuários de teste com credenciais adequadas, e não são equivalentes ao antigo Checkout Preferences. Confirmar `status_detail='accredited'` e `transactions.payments[].status='processed'` antes de conceder acesso; reembolso parcial não pode ser aceito como pagamento integral.
 4. **Termos jurídicos definitivos**: criar versão vigente com hash real, revisar aceites e políticas de privacidade e reembolso. Teste anterior empregou hash sintético `aaaaaaaa...`.
 5. **Persistência comercial na UI**: ligação do CFiscal ao Access para login e proteção do processamento e das telas. LocalStorage não pode ser autoridade sobre licença ou vencimento.
 6. **Idempotência e reprocessamento de eventos**: validar Webhook em duplicidade, eventos fora de ordem e correção em caso de falha ao atualizar o status do evento após RPC.
@@ -53,3 +53,11 @@ Não alterar estas variáveis até aprovação do roteiro comercial. Não criar 
 | AC-COM-07 | Reembolso/chargeback | Revogação ou suspensão e bloqueio de acesso |
 | AC-COM-08 | Usuário manipula hora no navegador ou LocalStorage | Nenhum acesso indevido |
 | AC-COM-09 | Uma licença, múltiplos CNPJs analisados | Permitido, sem mistura de dados |
+
+## Alterações versionadas nesta etapa
+- `20261202193000_cfiscal_finalize_paid_order.sql`: ativa licença com `FOR UPDATE` e 168h exatas por pedido.
+- `20261202200000_cfiscal_revoke_order.sql`: revoga licença em reembolso ou cancelamento confirmado.
+- `mercado-pago-orders.ts`: valida owner da Order e rejeita `status_detail='partially_refunded'` como crédito integral.
+- `webhooks/mercadopago/route.ts`: integra finalização/revogação por RPC com autenticação de webhook e flags desligadas.
+- Nenhuma migration aplicada, nenhum segredo exposto, nenhum pagamento enviado à API Orders.
+- Tentativa de publicar a última `develop` recebeu novamente Vercel **HTTP 402** por limite diário de deployments. O commit final ainda precisa ser compilado e homologado; deploy READY de commit anterior não confirma esta versão.
