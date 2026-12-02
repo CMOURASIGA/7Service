@@ -146,3 +146,78 @@ function validarGravacaoCfiscal() {
   file.setTrashed(true);
   Logger.log('VALIDADO: escrita autorizada na pasta privada; arquivo de teste enviado à lixeira. ID: ' + id);
 }
+
+
+/**
+ * Homologação ponta-a-ponta DENTRO da conta proprietária.
+ * Sem dados de cliente e sem Mercado Pago, valida assinatura, hash,
+ * duplicidade, gravação e recusa de assinatura adulterada.
+ * O comprovante sintético é enviado à lixeira ao final.
+ */
+function validarArquivamentoAssinadoCfiscal() {
+  var config = PropertiesService.getScriptProperties();
+  var folderId = config.getProperty('CFISCAL_FOLDER_ID');
+  var secret = config.getProperty('CFISCAL_ARCHIVE_SHARED_SECRET');
+  if (!folderId || !secret || secret.length < 32) {
+    throw new Error('Configure primeiro configurarIntegracaoCfiscal');
+  }
+  var receipt = {
+    orderId: Utilities.getUuid(),
+    identityId: Utilities.getUuid(),
+    termsVersionId: Utilities.getUuid(),
+    termsSha256: Array(65).join('a'),
+    contractAccepted: true,
+    risksAcknowledged: true,
+    acceptedAt: new Date().toISOString(),
+  };
+  var receiptSha256 = hex_(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
+      JSON.stringify(receipt), Utilities.Charset.UTF_8)
+  );
+  var payload = {
+    timestamp: new Date().toISOString(),
+    receipt: receipt,
+    receiptSha256: receiptSha256,
+  };
+  var signature = hex_(
+    Utilities.computeHmacSha256Signature(JSON.stringify(payload), secret)
+  );
+  var envelope = JSON.stringify({ payload: payload, signature: signature });
+  var firstId = null;
+  try {
+    var first = JSON.parse(doPost({ postData: { contents: envelope } }).getContent());
+    if (first.ok !== true || !first.fileId || first.receiptSha256 !== receiptSha256) {
+      throw new Error('Teste de upload assinado falhou: ' + JSON.stringify(first));
+    }
+    firstId = first.fileId;
+    var stored = DriveApp.getFileById(firstId);
+    var parents = stored.getParents();
+    if (!parents.hasNext() || parents.next().getId() !== folderId) {
+      throw new Error('O recibo não foi criado na pasta restrita');
+    }
+    var storedPayload = JSON.parse(stored.getBlob().getDataAsString('UTF-8'));
+    if (storedPayload.receiptSha256 !== receiptSha256 ||
+        storedPayload.receipt.orderId !== receipt.orderId) {
+      throw new Error('O comprovante gravado diverge do pedido sintético');
+    }
+    var second = JSON.parse(doPost({ postData: { contents: envelope } }).getContent());
+    if (second.ok !== true || second.fileId !== firstId || second.duplicate !== true) {
+      throw new Error('Falha no teste de idempotência');
+    }
+    var invalid = JSON.parse(
+      doPost({ postData: { contents: JSON.stringify({
+        payload: payload, signature: Array(65).join('0'),
+      }) } }).getContent()
+    );
+    if (invalid.ok !== false || invalid.error !== 'invalid_signature') {
+      throw new Error('Requisição não autorizada foi aceita');
+    }
+    Logger.log('APROVADO: gravação, hash SHA256, assinatura HMAC, duplicidade e recusa de assinatura inválida.');
+    Logger.log('Comprovante sintético de teste: ' + firstId);
+  } finally {
+    if (firstId) {
+      DriveApp.getFileById(firstId).setTrashed(true);
+      Logger.log('Comprovante de teste enviado à lixeira.');
+    }
+  }
+}
