@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { fetchCfiscalOrder, validatePaidCfiscalOrder } from '@/lib/cfiscal/mercado-pago-orders';
 import { verifyMercadoPagoOrderWebhook } from '@/lib/cfiscal/order-webhook';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
- * Pré-integração de Webhooks do Checkout Pro Orders, ambiente de teste.
- * Este endpoint nunca libera licenças. Só pode confirmar recebimento quando
- * o registro idempotente e a reconciliação com a Orders API forem implementados.
+ * Orders Webhook do CFiscal em modo TESTE.
+ * Segurança: assinatura HMAC + GET da order por token secreto + conferência
+ * de ordem interna, valor, seller e aplicação. A versão atual NÃO ATIVA
+ * LICENÇAS: só persiste o evento para a próxima fase, com fail-closed.
  */
 export async function POST(request: NextRequest) {
   if (process.env.CFISCAL_CHECKOUT_MODE !== 'test') {
@@ -17,23 +20,72 @@ export async function POST(request: NextRequest) {
   if (!secret) {
     return NextResponse.json({ error: 'webhook_not_configured' }, { status: 503 });
   }
-  const result = verifyMercadoPagoOrderWebhook(request.url, request.headers, secret);
-  if (!result.valid) {
-    return NextResponse.json({ error: result.reason }, { status: 401 });
+  const verified = verifyMercadoPagoOrderWebhook(request.url, request.headers, secret);
+  if (!verified.valid) {
+    return NextResponse.json({ error: verified.reason }, { status: 401 });
   }
-  const body = await request.json().catch(() => null);
-  if (
-    !body ||
-    body.type !== 'order' ||
-    body.live_mode !== false ||
-    String(body.data?.id || '').toLowerCase() !== result.orderId.toLowerCase()
-  ) {
+
+  const body = await request.json().catch(() => null) as {
+    id?: string | number;
+    action?: string;
+    type?: string;
+    live_mode?: boolean;
+    data?: { id?: string };
+  } | null;
+  if (!body || body.type !== 'order' || body.live_mode !== false ||
+      String(body.data?.id || '').toLowerCase() !== verified.orderId.toLowerCase()) {
     return NextResponse.json({ error: 'unexpected_event' }, { status: 400 });
   }
-  // Fail closed: não responder 200 até a persistência confiável existir.
-  // Assim o Mercado Pago pode reenviar o evento para processamento posterior.
-  return NextResponse.json(
-    { error: 'order_processing_not_enabled', licenseActivated: false },
-    { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '900' } },
-  );
+
+  const token = process.env.MERCADOPAGO_ACCESS_TOKEN_TEST;
+  const appId = process.env.CFISCAL_MP_APPLICATION_ID;
+  const sellerId = process.env.CFISCAL_MP_SELLER_ID_TEST;
+  if (!token || !appId || !sellerId) {
+    return NextResponse.json({ error: 'order_reconciliation_not_configured' }, { status: 503 });
+  }
+
+  try {
+    // Não confiar em valores, IDs ou status informados no body da notificação.
+    const order = await fetchCfiscalOrder(verified.orderId, { accessToken: token });
+    const admin = createAdminClient();
+    const { data: purchase, error: findError } = await admin
+      .from('cfiscal_checkout_orders')
+      .select('id,identity_id,client_id,status')
+      .eq('mp_order_id', verified.orderId)
+      .maybeSingle();
+    if (findError) throw new Error('commercial_database_not_ready');
+    if (!purchase) return NextResponse.json({ error: 'unrecognized_purchase' }, { status: 422 });
+
+    const paid = validatePaidCfiscalOrder(order, {
+      orderId: purchase.id,
+      applicationId: appId,
+      sellerUserId: sellerId,
+    });
+    const eventId = String(body.id || '');
+    if (!/^[a-z0-9_-]{1,128}$/i.test(eventId)) {
+      return NextResponse.json({ error: 'invalid_event_id' }, { status: 400 });
+    }
+    const { error: storeError } = await admin.from('cfiscal_webhook_events').upsert({
+      event_provider_id: eventId,
+      mp_order_id: verified.orderId,
+      event_type: String(body.action || 'order.unknown').slice(0, 100),
+      order_id: purchase.id,
+      status: paid ? 'RETRY' : 'REJECTED',
+      error_code: paid ? 'license_activation_not_enabled' : 'order_not_confirmed',
+    }, { onConflict: 'event_provider_id' });
+    if (storeError) throw new Error('event_persistence_failed');
+
+    // Sem implementação transacional da concessão de licença, nunca registrar
+    // pagamento aprovado nem reconhecer processamento como completo.
+    return NextResponse.json({
+      error: paid ? 'license_activation_not_enabled' : 'order_not_confirmed',
+      licenseActivated: false,
+    }, { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '900' } });
+  } catch {
+    // Não revelar token, IDs de cliente ou respostas da API nos erros públicos.
+    return NextResponse.json(
+      { error: 'order_reconciliation_failed', licenseActivated: false },
+      { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '900' } },
+    );
+  }
 }
