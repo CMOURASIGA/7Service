@@ -221,3 +221,79 @@ function validarArquivamentoAssinadoCfiscal() {
     }
   }
 }
+
+
+/**
+ * Validação HTTP real do aplicativo Web implantado.
+ * Execute no editor, autenticado como proprietário, após atualizar Code.gs.
+ * NÃO prova comunicação Access -> Apps Script; prova que o endpoint /exec
+ * aceita envelope válido, rejeita assinatura inválida e confirma duplicidade.
+ * Nenhum segredo é exposto e o comprovante sintético é enviado à lixeira.
+ */
+function validarHttpImplantacaoCfiscal() {
+  var scriptProps = PropertiesService.getScriptProperties();
+  var folderId = scriptProps.getProperty('CFISCAL_FOLDER_ID');
+  var secret = scriptProps.getProperty('CFISCAL_ARCHIVE_SHARED_SECRET');
+  var url = 'https://script.google.com/macros/s/AKfycbyjeAz72fx3eV3Tp6oC-Mt34X4CZRO-z7gOxlS3JSqV0zk1VSrPojBORENmSiEqwTOF/exec';
+  if (!folderId || !secret || secret.length < 32) {
+    throw new Error('Configuração do script ausente');
+  }
+  var receipt = {
+    orderId: Utilities.getUuid(),
+    identityId: Utilities.getUuid(),
+    termsVersionId: Utilities.getUuid(),
+    termsSha256: Array(65).join('a'),
+    contractAccepted: true,
+    risksAcknowledged: true,
+    acceptedAt: new Date().toISOString(),
+  };
+  var hash = hex_(
+    Utilities.computeDigest(
+      Utilities.DigestAlgorithm.SHA_256,
+      JSON.stringify(receipt), Utilities.Charset.UTF_8
+    )
+  );
+  var payload = { timestamp: new Date().toISOString(), receipt: receipt, receiptSha256: hash };
+  var signature = hex_(Utilities.computeHmacSha256Signature(JSON.stringify(payload), secret));
+  var body = { payload: payload, signature: signature };
+  var fileId = null;
+  function send_(value) {
+    var response = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'text/plain; charset=utf-8',
+      payload: JSON.stringify(value),
+      followRedirects: true,
+      muteHttpExceptions: true,
+    });
+    var status = response.getResponseCode();
+    if (status !== 200) throw new Error('HTTP do Apps Script retornou ' + status);
+    return JSON.parse(response.getContentText('UTF-8'));
+  }
+  try {
+    var first = send_(body);
+    if (first.ok !== true || !first.fileId || first.receiptSha256 !== hash) {
+      throw new Error('HTTP assinado não confirmou gravação: ' + JSON.stringify(first));
+    }
+    fileId = first.fileId;
+    var saved = DriveApp.getFileById(fileId);
+    var parents = saved.getParents();
+    if (!parents.hasNext() || parents.next().getId() !== folderId) {
+      throw new Error('Comprovante HTTP criado fora da pasta autorizada');
+    }
+    var again = send_(body);
+    if (again.ok !== true || again.duplicate !== true || again.fileId !== fileId) {
+      throw new Error('HTTP não é idempotente');
+    }
+    var denied = send_({ payload: payload, signature: Array(65).join('0') });
+    if (denied.ok !== false || denied.error !== 'invalid_signature') {
+      throw new Error('HTTP aceitou assinatura inválida');
+    }
+    Logger.log('APROVADO HTTP: endpoint /exec, HMAC, gravação restrita, idempotência e rejeição.');
+    Logger.log('ID técnico do comprovante sintético: ' + fileId);
+  } finally {
+    if (fileId) {
+      DriveApp.getFileById(fileId).setTrashed(true);
+      Logger.log('Comprovante HTTP de teste enviado à lixeira.');
+    }
+  }
+}
