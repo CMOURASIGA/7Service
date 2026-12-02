@@ -59,3 +59,13 @@ Data: 02/12/2026 | Conta proprietária: `contactconsultservices@gmail.com`
 - Saída esperada: `APROVADO: gravação, hash SHA256, assinatura HMAC, duplicidade e recusa de assinatura inválida.`
 - Este teste **não confirma ainda** o transporte HTTP Vercel -> Apps Script nem igualdade da chave entre os dois ambientes. Validá-los depois por fluxo autenticado do Access, utilizando banco staging.
 - Desabilitados por padrão: `CFISCAL_ARCHIVE_ENABLED`, `CFISCAL_CHECKOUT_ENABLED`. Não ativar pagamentos até testes de reconciliação e licença.
+
+## Evidência de homologação local recebida em 02/12/2026 15:51 (America/Sao_Paulo)
+- Função executada: `validarArquivamentoAssinadoCfiscal`
+- Resultado reportado: `APROVADO: gravação, hash SHA256, assinatura HMAC, duplicidade e recusa de assinatura inválida.`
+- Comprovante sintético: `17w_dq0Msv11tCPFFJhJ9f3GnOfF5WDig`
+- Limpeza: `Comprovante de teste enviado à lixeira.`
+- Conclusão: **teste interno do Apps Script aprovado**, não é teste externo de HTTP nem verificação de igualdade do segredo entre Vercel/Google.
+- Novo caso de homologação: `validarHttpImplantacaoCfiscal` no `Code.gs`, que faz requisições HTTP reais ao `/exec` implantado e descarta o comprovante. Para executá-lo, atualizar o código no editor do Apps Script (sem necessidade de alterar segredos); este teste usa o código já implantado no `/exec`.
+- Critério esperado: `APROVADO HTTP: endpoint /exec, HMAC, gravação restrita, idempotência e rejeição.` e comprovante de teste enviado à lixeira.
+- Pagamentos continuam desabilitados e a migration comercial não foi aplicada ao banco principal do Access.
