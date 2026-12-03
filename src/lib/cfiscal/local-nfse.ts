@@ -52,7 +52,9 @@ export async function parseLocalNfse(xml: string, importedAt: string): Promise<L
   }
   const idText = group.getAttribute('Id') || `${cnpj}/${number}`;
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(idText));
-  const id = Array.from(new Uint8Array(digest), (part) => part.toString(16).padStart(2, '0')).join('');
+  const id = Array.from(new Uint8Array(digest), (part) => part.toString(16).padStart(2, '0')).join(
+    '',
+  );
   const optional = (path: string): string | null => {
     const value = field(group, path);
     return /^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(value) ? value : null;

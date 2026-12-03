@@ -146,7 +146,10 @@ export function LocalNfseWorkspace() {
   }
 
   return (
-    <section className="space-y-4 rounded border p-5" aria-label="Importação local de NFS-e comercial">
+    <section
+      className="space-y-4 rounded border p-5"
+      aria-label="Importação local de NFS-e comercial"
+    >
       <h2 className="text-xl font-semibold">NFS-e nacionais, resumo local</h2>
       <p>
         O Access autoriza importar e exportar. Os arquivos XML são lidos apenas neste navegador.
@@ -156,20 +159,33 @@ export function LocalNfseWorkspace() {
       <div className="flex flex-wrap items-center gap-3">
         <label className="cursor-pointer rounded border px-4 py-2">
           Importar XMLs autorizados
-          <input type="file" className="sr-only" accept=".xml,application/xml" multiple
+          <input
+            type="file"
+            className="sr-only"
+            accept=".xml,application/xml"
+            multiple
             disabled={busy}
             onChange={(event) => {
               const selectedFiles = Array.from(event.currentTarget.files ?? []);
               event.currentTarget.value = '';
               void importFiles(selectedFiles);
-            }} />
+            }}
+          />
         </label>
-        <button type="button" className="rounded border px-4 py-2 disabled:opacity-50"
-          disabled={busy} onClick={() => void exportSummaries()}>
+        <button
+          type="button"
+          className="rounded border px-4 py-2 disabled:opacity-50"
+          disabled={busy}
+          onClick={() => void exportSummaries()}
+        >
           Exportar resumos com licença
         </button>
-        <button type="button" className="rounded border px-4 py-2"
-          disabled={busy} onClick={() => void viewLocal()}>
+        <button
+          type="button"
+          className="rounded border px-4 py-2"
+          disabled={busy}
+          onClick={() => void viewLocal()}
+        >
           Consultar resumos locais
         </button>
       </div>
@@ -178,23 +194,25 @@ export function LocalNfseWorkspace() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr><th className="p-2">NFS-e</th><th className="p-2">Emitente</th>
-                <th className="p-2">Competência</th><th className="p-2">Conferência IBS</th></tr>
+              <tr>
+                <th className="p-2">NFS-e</th>
+                <th className="p-2">Emitente</th>
+                <th className="p-2">Competência</th>
+                <th className="p-2">Conferência IBS</th>
+              </tr>
             </thead>
             <tbody>
               {records.map((row) => {
-                const audit = row.totalIbs !== null && row.stateIbs !== null &&
-                  row.municipalIbs !== null
-                  ? auditIbsTotal(row.totalIbs, row.stateIbs, row.municipalIbs)
-                  : null;
+                const audit =
+                  row.totalIbs !== null && row.stateIbs !== null && row.municipalIbs !== null
+                    ? auditIbsTotal(row.totalIbs, row.stateIbs, row.municipalIbs)
+                    : null;
                 return (
                   <tr key={row.id} className="border-t">
                     <td className="p-2">{row.number}</td>
                     <td className="p-2">{row.company || row.cnpj}</td>
                     <td className="p-2">{row.competence || 'Não informada'}</td>
-                    <td className="p-2">
-                      {audit ? audit.status : 'Dados insuficientes'}
-                    </td>
+                    <td className="p-2">{audit ? audit.status : 'Dados insuficientes'}</td>
                   </tr>
                 );
               })}
@@ -204,7 +222,8 @@ export function LocalNfseWorkspace() {
         </div>
       )}
       <p className="text-sm text-slate-600">
-        Conferência somente aritmética. Assinatura, autenticidade, XSD e cálculo oficial não são verificados.
+        Conferência somente aritmética. Assinatura, autenticidade, XSD e cálculo oficial não são
+        verificados.
       </p>
     </section>
   );

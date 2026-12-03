@@ -49,23 +49,26 @@ describe('CFiscal commercial operations | direct HTTP route tests', () => {
     },
   );
 
-  it.each(['audit_ibs_total', 'export_audit', 'import_nfse_local', 'export_nfse_local', 'list_nfse_local'])(
-    'CT-AC-003: sessao e licenca validas autorizam %s',
-    async (operation) => {
-      mocks.resolve.mockResolvedValue({
-        authorized: true,
-        expiresAt: '2026-12-10T13:00:00.000Z',
-        serverNow: '2026-12-03T13:00:00.000Z',
-      });
-      const response = await POST(request({ operation }));
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({
-        authorized: true,
-        operation,
-        expiresAt: '2026-12-10T13:00:00.000Z',
-      });
-    },
-  );
+  it.each([
+    'audit_ibs_total',
+    'export_audit',
+    'import_nfse_local',
+    'export_nfse_local',
+    'list_nfse_local',
+  ])('CT-AC-003: sessao e licenca validas autorizam %s', async (operation) => {
+    mocks.resolve.mockResolvedValue({
+      authorized: true,
+      expiresAt: '2026-12-10T13:00:00.000Z',
+      serverNow: '2026-12-03T13:00:00.000Z',
+    });
+    const response = await POST(request({ operation }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      authorized: true,
+      operation,
+      expiresAt: '2026-12-10T13:00:00.000Z',
+    });
+  });
 
   it('CT-AC-004: recusa payload fiscal enviado indevidamente', async () => {
     mocks.resolve.mockResolvedValue({
