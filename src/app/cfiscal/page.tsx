@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
-import { CfiscalCommercialWorkspace } from '@/features/cfiscal/components/commercial-workspace';
+import { CfiscalLicensePanel } from '@/features/cfiscal/components/license-panel';
 import { resolveCfiscalAccess } from '@/lib/cfiscal/entitlement-server';
 
 export const dynamic = 'force-dynamic';
@@ -42,14 +42,7 @@ export default async function CfiscalCommercialPage() {
   return (
     <main className="mx-auto max-w-2xl space-y-5 p-8">
       <h1 className="text-2xl font-semibold">CFiscal | Acesso comercial</h1>
-      <p role="status">Licenca CFiscal de sete dias validada pelo Access.</p>
-      <p>
-        Vigencia ate:{' '}
-        <time dateTime={decision.expiresAt}>
-          {new Date(decision.expiresAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
-        </time>
-      </p>
-      <CfiscalCommercialWorkspace />
+      <CfiscalLicensePanel expiresAt={decision.expiresAt} serverNow={decision.serverNow} />
       <p>
         A demonstracao publica do CFiscal continua separada. Os XMLs, clientes e demais dados
         fiscais da versao demonstrativa permanecem somente no navegador do usuario.
