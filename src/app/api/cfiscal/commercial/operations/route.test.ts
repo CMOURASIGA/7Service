@@ -91,6 +91,23 @@ describe('CFiscal commercial operations | direct HTTP route tests', () => {
     expect((await POST(request('operation=audit_ibs_total', 'text/plain'))).status).toBe(415);
   });
 
+  it('CT-AC-009: recusa origin externo mesmo com licenca valida', async () => {
+    mocks.resolve.mockResolvedValue({
+      authorized: true,
+      expiresAt: '2026-12-10T13:00:00.000Z',
+      serverNow: '2026-12-03T13:00:00.000Z',
+    });
+    const response = await POST(
+      new NextRequest('https://access.example.test/api/cfiscal/commercial/operations', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://attacker.test' },
+        body: JSON.stringify({ operation: 'audit_ibs_total' }),
+      }),
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'invalid_origin' });
+  });
+
   it('CT-AC-006: consulta sempre entitlement, inclusive no segundo acesso', async () => {
     mocks.resolve
       .mockResolvedValueOnce({
