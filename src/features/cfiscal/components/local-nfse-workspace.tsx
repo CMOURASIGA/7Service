@@ -5,6 +5,8 @@ import { useState } from 'react';
 import {
   LOCAL_NFSE_KEY,
   MAX_LOCAL_NFSE,
+  MAX_NFSE_PER_SELECTION,
+  excessNfseFiles,
   parseLocalNfse,
   validateLocalNfse,
   type LocalNfseSummary,
@@ -64,11 +66,12 @@ export function LocalNfseWorkspace() {
     try {
       // Do not read a fiscal file until the Access server grants authorization.
       await authorize('import_nfse_local');
+      const excluded = excessNfseFiles(files.length);
       const previous = readLocal();
       const next = [...previous];
       let imported = 0;
       let duplicated = 0;
-      for (const file of files.slice(0, 20)) {
+      for (const file of files.slice(0, MAX_NFSE_PER_SELECTION)) {
         if (file.size > 5 * 1024 * 1024) throw new Error('XML acima de 5 MiB.');
         const summary = await parseLocalNfse(await file.text(), new Date().toISOString());
         if (next.some((row) => row.id === summary.id)) {
@@ -85,7 +88,12 @@ export function LocalNfseWorkspace() {
       }
       localStorage.setItem(LOCAL_NFSE_KEY, serialized);
       setRecords(next);
-      setFeedback(`${imported} NFS-e importada(s); ${duplicated} duplicada(s).`);
+      setFeedback(
+        `${imported} NFS-e importada(s); ${duplicated} duplicada(s).` +
+          (excluded > 0
+            ? ` ${excluded} arquivo(s) não processado(s) por exceder(em) o limite de ${MAX_NFSE_PER_SELECTION} por seleção. Selecione-os novamente em outro lote.`
+            : ''),
+      );
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : 'Importação indisponível.');
     } finally {
