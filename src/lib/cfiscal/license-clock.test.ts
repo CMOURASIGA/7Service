@@ -28,7 +28,9 @@ describe('CFiscal license remaining time is based on Access serverNow', () => {
   });
 
   it('rejects invalid timestamps instead of assuming entitlement', () => {
-    expect(remainingSeconds({ authorized: true, serverNow: 'broken', expiresAt: 'broken' })).toBeNull();
+    expect(
+      remainingSeconds({ authorized: true, serverNow: 'broken', expiresAt: 'broken' }),
+    ).toBeNull();
   });
 
   it('displays hours and minutes without receiving fiscal data', () => {

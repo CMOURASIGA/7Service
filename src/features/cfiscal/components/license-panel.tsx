@@ -49,8 +49,7 @@ export function CfiscalLicensePanel(props: { expiresAt: string; serverNow: strin
           expiresAt: null,
           serverNow: null,
           reason:
-            data && typeof data === 'object' && 'reason' in data &&
-            typeof data.reason === 'string'
+            data && typeof data === 'object' && 'reason' in data && typeof data.reason === 'string'
               ? data.reason
               : 'license_check_failed',
         });
@@ -107,8 +106,7 @@ export function CfiscalLicensePanel(props: { expiresAt: string; serverNow: strin
       <section aria-label="Situação da licença comercial" className="space-y-2 rounded border p-4">
         <h2 className="font-semibold">Licença comercial CFiscal</h2>
         <p role="status">
-          {canUse ? 'Licença vigente' : 'Acesso comercial bloqueado'} ·{' '}
-          {formatRemaining(remaining)}
+          {canUse ? 'Licença vigente' : 'Acesso comercial bloqueado'} · {formatRemaining(remaining)}
         </p>
         {canUse && license.expiresAt && (
           <p>
@@ -134,8 +132,8 @@ export function CfiscalLicensePanel(props: { expiresAt: string; serverNow: strin
         <CfiscalCommercialWorkspace />
       ) : (
         <p className="rounded border p-4">
-          Operações comerciais indisponíveis. Os dados fiscais já armazenados no navegador não
-          são apagados pelo vencimento.
+          Operações comerciais indisponíveis. Os dados fiscais já armazenados no navegador não são
+          apagados pelo vencimento.
         </p>
       )}
     </div>
