@@ -49,7 +49,7 @@ describe('CFiscal commercial operations | direct HTTP route tests', () => {
     },
   );
 
-  it.each(['audit_ibs_total', 'export_audit'])(
+  it.each(['audit_ibs_total', 'export_audit', 'import_nfse_local', 'export_nfse_local', 'list_nfse_local'])(
     'CT-AC-003: sessao e licenca validas autorizam %s',
     async (operation) => {
       mocks.resolve.mockResolvedValue({
