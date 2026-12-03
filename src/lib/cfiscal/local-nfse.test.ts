@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { MAX_LOCAL_NFSE, validateLocalNfse } from './local-nfse';
+import {
+  MAX_LOCAL_NFSE,
+  MAX_NFSE_PER_SELECTION,
+  excessNfseFiles,
+  validateLocalNfse,
+} from './local-nfse';
 
 const row = {
   id: 'a'.repeat(64),
@@ -24,6 +29,14 @@ describe('CFiscal: summaries stay in the browser', () => {
     expect(() => validateLocalNfse([{ ...row, id: 'bad' }])).toThrow();
     expect(() => validateLocalNfse([{ ...row, cnpj: 'bad' }])).toThrow();
     expect(() => validateLocalNfse([null])).toThrow();
+  });
+
+  it('NFSE-01: tells the user how many selected XMLs exceed the 20-file batch', () => {
+    expect(MAX_NFSE_PER_SELECTION).toBe(20);
+    expect(excessNfseFiles(0)).toBe(0);
+    expect(excessNfseFiles(20)).toBe(0);
+    expect(excessNfseFiles(21)).toBe(1);
+    expect(excessNfseFiles(45)).toBe(25);
   });
 
   it('limits locally imported summaries', () => {
