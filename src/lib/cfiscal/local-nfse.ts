@@ -12,6 +12,11 @@ export type LocalNfseSummary = {
 
 export const LOCAL_NFSE_KEY = 'cfiscal:commercial:nfse:v1';
 export const MAX_LOCAL_NFSE = 150;
+export const MAX_NFSE_PER_SELECTION = 20;
+
+export function excessNfseFiles(selected: number): number {
+  return Math.max(0, selected - MAX_NFSE_PER_SELECTION);
+}
 const XML_NS = 'http://www.sped.fazenda.gov.br/nfse';
 
 function child(parent: Element | undefined, name: string): Element | undefined {
