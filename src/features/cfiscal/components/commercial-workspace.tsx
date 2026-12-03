@@ -2,21 +2,7 @@
 
 import { useState } from 'react';
 
-type AuditResult = {
-  ibsDeclared: number;
-  state: number;
-  municipal: number;
-  sum: number;
-  difference: number;
-  status: 'Valores coincidentes' | 'Divergência';
-};
-
-function cents(value: string): number | null {
-  if (!/^(?:0|[1-9]\d{0,9})(?:[.,]\d{1,2})?$/.test(value.trim())) return null;
-  const parsed = Number(value.trim().replace(',', '.'));
-  if (!Number.isFinite(parsed)) return null;
-  return Math.round(parsed * 100);
-}
+import { auditIbsTotal, type CfiscalLocalAudit } from '@/lib/cfiscal/local-ibs-audit';
 
 function money(value: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
@@ -28,7 +14,7 @@ export function CfiscalCommercialWorkspace() {
   const [declared, setDeclared] = useState('');
   const [state, setState] = useState('');
   const [municipal, setMunicipal] = useState('');
-  const [result, setResult] = useState<AuditResult | null>(null);
+  const [result, setResult] = useState<CfiscalLocalAudit | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -69,21 +55,11 @@ export function CfiscalCommercialWorkspace() {
     setError('');
     setResult(null);
     try {
-      const values = [declared, state, municipal].map(cents);
-      if (values.some((value) => value === null))
+      const audit = auditIbsTotal(declared, state, municipal);
+      if (!audit)
         throw new Error('Informe os três valores em reais com até duas casas decimais.');
       await authorize('audit_ibs_total');
-      const [ibsDeclared, stateValue, municipalValue] = values as number[];
-      const sum = stateValue + municipalValue;
-      const difference = ibsDeclared - sum;
-      setResult({
-        ibsDeclared,
-        state: stateValue,
-        municipal: municipalValue,
-        sum,
-        difference,
-        status: difference === 0 ? 'Valores coincidentes' : 'Divergência',
-      });
+      setResult(audit);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Operação indisponível.');
     } finally {
