@@ -57,8 +57,8 @@ export function LocalNfseWorkspace() {
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function importFiles(files: FileList | null) {
-    if (!files?.length || busy) return;
+  async function importFiles(files: File[]) {
+    if (!files.length || busy) return;
     setBusy(true);
     setFeedback('');
     try {
@@ -68,7 +68,7 @@ export function LocalNfseWorkspace() {
       const next = [...previous];
       let imported = 0;
       let duplicated = 0;
-      for (const file of Array.from(files).slice(0, 20)) {
+      for (const file of files.slice(0, 20)) {
         if (file.size > 5 * 1024 * 1024) throw new Error('XML acima de 5 MiB.');
         const summary = await parseLocalNfse(await file.text(), new Date().toISOString());
         if (next.some((row) => row.id === summary.id)) {
@@ -159,8 +159,9 @@ export function LocalNfseWorkspace() {
           <input type="file" className="sr-only" accept=".xml,application/xml" multiple
             disabled={busy}
             onChange={(event) => {
-              void importFiles(event.currentTarget.files);
+              const selectedFiles = Array.from(event.currentTarget.files ?? []);
               event.currentTarget.value = '';
+              void importFiles(selectedFiles);
             }} />
         </label>
         <button type="button" className="rounded border px-4 py-2 disabled:opacity-50"
