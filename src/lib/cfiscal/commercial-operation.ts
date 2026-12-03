@@ -1,7 +1,4 @@
-export const CFISCAL_COMMERCIAL_OPERATIONS = [
-  'audit_ibs_total',
-  'export_audit',
-] as const;
+export const CFISCAL_COMMERCIAL_OPERATIONS = ['audit_ibs_total', 'export_audit'] as const;
 
 export type CfiscalCommercialOperation = (typeof CFISCAL_COMMERCIAL_OPERATIONS)[number];
 

@@ -51,8 +51,8 @@ export default async function CfiscalCommercialPage() {
       </p>
       <CfiscalCommercialWorkspace />
       <p>
-        A demonstracao publica do CFiscal continua separada. Os XMLs, clientes e demais
-        dados fiscais da versao demonstrativa permanecem somente no navegador do usuario.
+        A demonstracao publica do CFiscal continua separada. Os XMLs, clientes e demais dados
+        fiscais da versao demonstrativa permanecem somente no navegador do usuario.
       </p>
       <Link href="/meus-sistemas" className="underline">
         Voltar para meus sistemas

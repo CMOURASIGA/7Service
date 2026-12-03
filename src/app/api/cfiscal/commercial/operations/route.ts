@@ -6,7 +6,7 @@ import { resolveCfiscalAccess } from '@/lib/cfiscal/entitlement-server';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const headers = { 'Cache-Control': 'no-store', 'Pragma': 'no-cache' };
+const headers = { 'Cache-Control': 'no-store', Pragma: 'no-cache' };
 
 /**
  * Access é autoridade para cada operação comercial.
