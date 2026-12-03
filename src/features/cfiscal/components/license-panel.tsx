@@ -9,17 +9,16 @@ import {
   type CfiscalLicenseClock,
 } from '@/lib/cfiscal/license-clock';
 
-type LicenseState = CfiscalLicenseClock & { checkedAt: number; reason: string | null };
+type LicenseState = CfiscalLicenseClock & { reason: string | null };
 
 export function CfiscalLicensePanel(props: { expiresAt: string; serverNow: string }) {
   const [license, setLicense] = useState<LicenseState>({
     authorized: true,
     expiresAt: props.expiresAt,
     serverNow: props.serverNow,
-    checkedAt: Date.now(),
     reason: null,
   });
-  const [tick, setTick] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
@@ -44,11 +43,11 @@ export function CfiscalLicensePanel(props: { expiresAt: string; serverNow: strin
           serverNow: data.serverNow,
         }) === null
       ) {
+        setElapsedSeconds(0);
         setLicense({
           authorized: false,
           expiresAt: null,
           serverNow: null,
-          checkedAt: Date.now(),
           reason:
             data && typeof data === 'object' && 'reason' in data &&
             typeof data.reason === 'string'
@@ -57,14 +56,15 @@ export function CfiscalLicensePanel(props: { expiresAt: string; serverNow: strin
         });
         return;
       }
+      setElapsedSeconds(0);
       setLicense({
         authorized: true,
         expiresAt: data.expiresAt,
         serverNow: data.serverNow,
-        checkedAt: Date.now(),
         reason: null,
       });
     } catch {
+      setElapsedSeconds(0);
       setLicense({
         authorized: false,
         expiresAt: null,
@@ -77,7 +77,7 @@ export function CfiscalLicensePanel(props: { expiresAt: string; serverNow: strin
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setTick((value) => value + 1);
+      setElapsedSeconds((value) => value + 15);
     }, 15_000);
     const entitlementTimer = window.setInterval(() => {
       void refresh();
@@ -88,8 +88,9 @@ export function CfiscalLicensePanel(props: { expiresAt: string; serverNow: strin
     };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisible);
-    void refresh();
+    const initialCheck = window.setTimeout(() => void refresh(), 0);
     return () => {
+      window.clearTimeout(initialCheck);
       window.clearInterval(timer);
       window.clearInterval(entitlementTimer);
       window.removeEventListener('focus', onFocus);
@@ -97,13 +98,10 @@ export function CfiscalLicensePanel(props: { expiresAt: string; serverNow: strin
     };
   }, [refresh]);
 
-  // Date.now() is only for presentation between server responses.
-  // Access always rechecks license and session before accepting operations.
-  const elapsed = Math.max(0, Math.floor((Date.now() - license.checkedAt) / 1000));
+  // Countdown is display-only; server rechecks the entitlement per operation.
   const serverRemaining = remainingSeconds(license);
-  const remaining = serverRemaining === null ? null : Math.max(0, serverRemaining - elapsed);
+  const remaining = serverRemaining === null ? null : Math.max(0, serverRemaining - elapsedSeconds);
   const canUse = license.authorized && remaining !== null && remaining > 0;
-  void tick;
 
   return (
     <div className="space-y-5">
