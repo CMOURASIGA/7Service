@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
+import { CfiscalCommercialWorkspace } from '@/features/cfiscal/components/commercial-workspace';
 import { resolveCfiscalAccess } from '@/lib/cfiscal/entitlement-server';
 
 export const dynamic = 'force-dynamic';
@@ -48,9 +49,10 @@ export default async function CfiscalCommercialPage() {
           {new Date(decision.expiresAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
         </time>
       </p>
+      <CfiscalCommercialWorkspace />
       <p>
-        A area fiscal comercial ainda nao foi conectada a este controle. A validacao de licenca
-        nesta pagina nao autoriza acesso a recursos disponibilizados fora do servidor Access.
+        A demonstracao publica do CFiscal continua separada. Os XMLs, clientes e demais
+        dados fiscais da versao demonstrativa permanecem somente no navegador do usuario.
       </p>
       <Link href="/meus-sistemas" className="underline">
         Voltar para meus sistemas
