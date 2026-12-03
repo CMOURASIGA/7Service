@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { CfiscalCommercialWorkspace } from '@/features/cfiscal/components/commercial-workspace';
+import { LocalNfseWorkspace } from '@/features/cfiscal/components/local-nfse-workspace';
 import {
   formatRemaining,
   remainingSeconds,
@@ -129,7 +130,10 @@ export function CfiscalLicensePanel(props: { expiresAt: string; serverNow: strin
         </button>
       </section>
       {canUse ? (
-        <CfiscalCommercialWorkspace />
+        <div className="space-y-5">
+          <CfiscalCommercialWorkspace />
+          <LocalNfseWorkspace />
+        </div>
       ) : (
         <p className="rounded border p-4">
           Operações comerciais indisponíveis. Os dados fiscais já armazenados no navegador não são
