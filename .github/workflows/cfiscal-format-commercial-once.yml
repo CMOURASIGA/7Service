@@ -1,0 +1,34 @@
+name: Normalize CFiscal commercial gate formatting
+on:
+  push:
+    branches: [develop]
+    paths: [.github/workflows/cfiscal-format-commercial-once.yml]
+permissions:
+  contents: write
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Apply Prettier only to CFiscal commercial files
+        run: npx prettier --write src/app/cfiscal/page.tsx src/lib/cfiscal/entitlement-server.ts
+      - name: Commit format-only correction
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check
+          if [[ -n "$(git status --porcelain)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add src/app/cfiscal/page.tsx src/lib/cfiscal/entitlement-server.ts
+            git commit -m "style(cfiscal): format protected commercial access files"
+            git push origin HEAD:develop
+          fi
