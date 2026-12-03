@@ -69,7 +69,6 @@ export function CfiscalLicensePanel(props: { expiresAt: string; serverNow: strin
         authorized: false,
         expiresAt: null,
         serverNow: null,
-        checkedAt: Date.now(),
         reason: 'license_check_failed',
       });
     }
