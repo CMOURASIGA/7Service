@@ -11,7 +11,7 @@ import {
 } from '@/lib/cfiscal/local-nfse';
 import { auditIbsTotal } from '@/lib/cfiscal/local-ibs-audit';
 
-type LocalOperation = 'import_nfse_local' | 'export_nfse_local';
+type LocalOperation = 'import_nfse_local' | 'export_nfse_local' | 'list_nfse_local';
 
 async function authorize(operation: LocalOperation): Promise<void> {
   const response = await fetch('/api/cfiscal/commercial/operations', {
@@ -130,13 +130,18 @@ export function LocalNfseWorkspace() {
     }
   }
 
-  function viewLocal() {
+  async function viewLocal() {
+    if (busy) return;
+    setBusy(true);
     try {
+      await authorize('list_nfse_local');
       const rows = readLocal();
       setRecords(rows);
       setFeedback(`${rows.length} resumo(s) armazenado(s) neste navegador.`);
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : 'Dados locais ilegíveis.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -163,7 +168,7 @@ export function LocalNfseWorkspace() {
           Exportar resumos com licença
         </button>
         <button type="button" className="rounded border px-4 py-2"
-          onClick={viewLocal}>
+          disabled={busy} onClick={() => void viewLocal()}>
           Consultar resumos locais
         </button>
       </div>
