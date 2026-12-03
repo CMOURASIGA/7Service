@@ -25,8 +25,7 @@ export async function resolveCfiscalAccess(): Promise<CfiscalAccessDecision> {
     httpStatus,
   });
 
-  if (process.env.CFISCAL_CHECKOUT_MODE !== 'test')
-    return deny('commercial_flow_disabled', 503);
+  if (process.env.CFISCAL_CHECKOUT_MODE !== 'test') return deny('commercial_flow_disabled', 503);
 
   const supabase = await createClient();
   const { data: auth, error: authError } = await supabase.auth.getUser();
@@ -55,13 +54,25 @@ export async function resolveCfiscalAccess(): Promise<CfiscalAccessDecision> {
 
   for (const license of licenses) {
     const [orderResult, acceptanceResult, membershipResult] = await Promise.all([
-      admin.from('cfiscal_checkout_orders').select('status')
-        .eq('id', license.order_id).eq('identity_id', identity.id).maybeSingle(),
-      admin.from('cfiscal_terms_acceptances').select('archive_status,drive_file_id')
-        .eq('order_id', license.order_id).eq('identity_id', identity.id).maybeSingle(),
-      admin.from('client_memberships').select('id')
-        .eq('identity_id', identity.id).eq('client_id', license.client_id)
-        .eq('status', 'ACTIVE').maybeSingle(),
+      admin
+        .from('cfiscal_checkout_orders')
+        .select('status')
+        .eq('id', license.order_id)
+        .eq('identity_id', identity.id)
+        .maybeSingle(),
+      admin
+        .from('cfiscal_terms_acceptances')
+        .select('archive_status,drive_file_id')
+        .eq('order_id', license.order_id)
+        .eq('identity_id', identity.id)
+        .maybeSingle(),
+      admin
+        .from('client_memberships')
+        .select('id')
+        .eq('identity_id', identity.id)
+        .eq('client_id', license.client_id)
+        .eq('status', 'ACTIVE')
+        .maybeSingle(),
     ]);
     if (orderResult.error || acceptanceResult.error || membershipResult.error)
       return deny('entitlement_lookup_failed', 503);
@@ -69,7 +80,8 @@ export async function resolveCfiscalAccess(): Promise<CfiscalAccessDecision> {
     const decision = decideCfiscalEntitlement({
       license,
       orderStatus: orderResult.data?.status ?? null,
-      termsArchived: acceptanceResult.data?.archive_status === 'ARCHIVED' &&
+      termsArchived:
+        acceptanceResult.data?.archive_status === 'ARCHIVED' &&
         Boolean(acceptanceResult.data?.drive_file_id),
       membershipActive: Boolean(membershipResult.data),
       serverNow,

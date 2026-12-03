@@ -14,8 +14,7 @@ export const metadata = { title: 'CFiscal comercial | Access' };
  */
 export default async function CfiscalCommercialPage() {
   const decision = await resolveCfiscalAccess();
-  if (!decision.authorized && decision.reason === 'unauthorized')
-    redirect('/entrar');
+  if (!decision.authorized && decision.reason === 'unauthorized') redirect('/entrar');
 
   if (!decision.authorized) {
     const descriptions: Record<string, string> = {
@@ -42,18 +41,16 @@ export default async function CfiscalCommercialPage() {
   return (
     <main className="mx-auto max-w-2xl space-y-5 p-8">
       <h1 className="text-2xl font-semibold">CFiscal | Acesso comercial</h1>
-      <p role="status">
-        Licenca CFiscal de sete dias validada pelo Access.
-      </p>
+      <p role="status">Licenca CFiscal de sete dias validada pelo Access.</p>
       <p>
-        Vigencia ate: <time dateTime={decision.expiresAt}>
+        Vigencia ate:{' '}
+        <time dateTime={decision.expiresAt}>
           {new Date(decision.expiresAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
         </time>
       </p>
       <p>
-        A area fiscal comercial ainda nao foi conectada a este controle.
-        A validacao de licenca nesta pagina nao autoriza acesso a
-        recursos disponibilizados fora do servidor Access.
+        A area fiscal comercial ainda nao foi conectada a este controle. A validacao de licenca
+        nesta pagina nao autoriza acesso a recursos disponibilizados fora do servidor Access.
       </p>
       <Link href="/meus-sistemas" className="underline">
         Voltar para meus sistemas
