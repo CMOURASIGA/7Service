@@ -23,6 +23,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Cookies de sessao nao podem ser usados para executar operacoes de outro origin.
+  const origin = request.headers.get('origin');
+  if (origin && origin !== request.nextUrl.origin) {
+    return NextResponse.json({ error: 'invalid_origin' }, { status: 403, headers });
+  }
+
   const contentType = request.headers.get('content-type') || '';
   if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
     return NextResponse.json({ error: 'json_required' }, { status: 415, headers });
