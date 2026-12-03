@@ -75,6 +75,53 @@ describe('CFiscal centralized server-side entitlement', () => {
     });
   });
 
+  it('CT-AC-007: libera licenca de 168h com aceite e membership validos', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-03T12:00:00.000Z'));
+      mocks.from.mockImplementation((table: string) => {
+        if (table === 'identities') return result({ id: 'identity-1' });
+        if (table === 'cfiscal_license_periods') return result([license]);
+        if (table === 'cfiscal_checkout_orders') return result({ status: 'APPROVED' });
+        if (table === 'cfiscal_terms_acceptances')
+          return result({ archive_status: 'ARCHIVED', drive_file_id: 'archive-1' });
+        if (table === 'client_memberships') return result({ id: 'membership-1' });
+        throw new Error('Unexpected table ' + table);
+      });
+      expect(await resolveCfiscalAccess()).toMatchObject({
+        authorized: true,
+        expiresAt: '2026-12-10T00:00:00.000Z',
+      });
+      expect(mocks.from).toHaveBeenCalledWith('cfiscal_license_periods');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('CT-AC-008: revogacao ou reembolso invalida acesso imediatamente', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-03T12:00:00.000Z'));
+      for (const status of ['REFUNDED', 'CHARGED_BACK', 'CANCELLED']) {
+        mocks.from.mockImplementation((table: string) => {
+          if (table === 'identities') return result({ id: 'identity-1' });
+          if (table === 'cfiscal_license_periods') return result([license]);
+          if (table === 'cfiscal_checkout_orders') return result({ status });
+          if (table === 'cfiscal_terms_acceptances')
+            return result({ archive_status: 'ARCHIVED', drive_file_id: 'archive-1' });
+          if (table === 'client_memberships') return result({ id: 'membership-1' });
+          throw new Error('Unexpected table ' + table);
+        });
+        expect(await resolveCfiscalAccess()).toMatchObject({
+          authorized: false,
+          reason: 'no_valid_entitlement',
+        });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('interrompe todas consultas comerciais quando o modo esta desligado', async () => {
     vi.stubEnv('CFISCAL_CHECKOUT_MODE', 'disabled');
     expect(await resolveCfiscalAccess()).toMatchObject({
