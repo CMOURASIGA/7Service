@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  checkCfiscalArchiveReadiness,
   getCfiscalReceiptHash,
   isValidArchiveSignature,
   signCfiscalArchivePayload,
@@ -21,6 +22,54 @@ const receipt: CfiscalTermsReceipt = {
   acceptedAt: '2026-12-02T14:00:00.000Z',
 };
 const receiptHash = getCfiscalReceiptHash(receipt);
+
+describe('Diagnóstico de arquivamento sem vazamento de segredos', () => {
+  const endpoint = 'https://script.google.com/macros/s/AKfycbyourdeployment/exec';
+  it('distingue ausência, segredo fraco e endpoint inválido', () => {
+    expect(checkCfiscalArchiveReadiness({ endpoint: null, secret })).toEqual({
+      ready: false,
+      reason: 'archive_not_configured',
+    });
+    expect(checkCfiscalArchiveReadiness({ endpoint, secret: '' })).toEqual({
+      ready: false,
+      reason: 'archive_not_configured',
+    });
+    expect(checkCfiscalArchiveReadiness({ endpoint, secret: 'short' })).toEqual({
+      ready: false,
+      reason: 'archive_secret_invalid',
+    });
+    expect(checkCfiscalArchiveReadiness({
+      endpoint: 'https://script.google.com.evil.test/macros/s/id/exec',
+      secret,
+    })).toEqual({ ready: false, reason: 'archive_endpoint_not_trusted' });
+    expect(checkCfiscalArchiveReadiness({ endpoint, secret })).toEqual({ ready: true });
+  });
+  it('não envia requisições externas quando a configuração falha', async () => {
+    const fn = vi.fn();
+    await expect(uploadCfiscalTermsReceipt({
+      receipt,
+      expectedHash: receiptHash,
+      endpoint,
+      secret: 'short',
+      fetchFn: fn as unknown as typeof fetch,
+    })).rejects.toThrow('archive_secret_invalid');
+    expect(fn).not.toHaveBeenCalled();
+  });
+  it('não confirma arquivamento com erro HTTP ou hash divergente', async () => {
+    const params = { receipt, expectedHash: receiptHash, endpoint, secret };
+    await expect(uploadCfiscalTermsReceipt({
+      ...params,
+      fetchFn: vi.fn().mockResolvedValue({ ok: false, status: 503 }) as unknown as typeof fetch,
+    })).rejects.toThrow('archive_http_failed');
+    await expect(uploadCfiscalTermsReceipt({
+      ...params,
+      fetchFn: vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ ok: true, fileId: '1AbCdEFGHijklmNoPqRsTuVwX', receiptSha256: '0'.repeat(64) }),
+      }) as unknown as typeof fetch,
+    })).rejects.toThrow('archive_unconfirmed');
+  });
+});
 
 describe('Arquivamento de recibos CFiscal no Google Drive', () => {
   it('assina envelope e impede assinatura alterada', () => {
