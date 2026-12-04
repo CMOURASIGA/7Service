@@ -27,3 +27,29 @@ export function subscriptionInAccessWindow(
   if (!Number.isFinite(end) || !Number.isInteger(grace) || grace < 0) return false;
   return today <= end + grace;
 }
+
+/**
+ * Individual grant validity is evaluated as Brazilian civil dates.
+ * A future or expired grant is never authorized even when the parent
+ * subscription is active or in its contractual grace period.
+ */
+export function grantInAccessWindow(
+  input: {
+    status: string;
+    validFrom: string | null;
+    validUntil: string | null;
+  },
+  todayIso: string,
+): boolean {
+  const today = dayNumber(todayIso);
+  if (input.status !== 'ACTIVE' || !Number.isFinite(today)) return false;
+  if (input.validFrom !== null) {
+    const from = dayNumber(input.validFrom);
+    if (!Number.isFinite(from) || today < from) return false;
+  }
+  if (input.validUntil !== null) {
+    const until = dayNumber(input.validUntil);
+    if (!Number.isFinite(until) || today > until) return false;
+  }
+  return true;
+}
