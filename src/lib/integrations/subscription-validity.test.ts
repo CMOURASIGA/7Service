@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { subscriptionInAccessWindow } from './subscription-validity';
+import { grantInAccessWindow, subscriptionInAccessWindow } from './subscription-validity';
 
 describe('subscriptionInAccessWindow', () => {
   const subscription = {
@@ -29,5 +29,22 @@ describe('subscriptionInAccessWindow', () => {
   });
   it('accepts active open-ended subscriptions', () => {
     expect(subscriptionInAccessWindow({ ...subscription, endDate: null }, '2026-11-30')).toBe(true);
+  });
+});
+
+
+describe('grantInAccessWindow', () => {
+  const current = '2026-09-05';
+  it('denies a future grant despite active subscription', () => {
+    expect(grantInAccessWindow({ status: 'ACTIVE', validFrom: '2026-12-04', validUntil: null }, current)).toBe(false);
+  });
+  it('permits the exact start and end civil days', () => {
+    const grant = { status: 'ACTIVE', validFrom: '2026-09-05', validUntil: '2026-09-05' };
+    expect(grantInAccessWindow(grant, current)).toBe(true);
+    expect(grantInAccessWindow(grant, '2026-09-06')).toBe(false);
+  });
+  it('rejects revoked and malformed grants', () => {
+    expect(grantInAccessWindow({ status: 'REVOKED', validFrom: null, validUntil: null }, current)).toBe(false);
+    expect(grantInAccessWindow({ status: 'ACTIVE', validFrom: 'invalid', validUntil: null }, current)).toBe(false);
   });
 });
