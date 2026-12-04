@@ -32,11 +32,12 @@ describe('subscriptionInAccessWindow', () => {
   });
 });
 
-
 describe('grantInAccessWindow', () => {
   const current = '2026-09-05';
   it('denies a future grant despite active subscription', () => {
-    expect(grantInAccessWindow({ status: 'ACTIVE', validFrom: '2026-12-04', validUntil: null }, current)).toBe(false);
+    expect(
+      grantInAccessWindow({ status: 'ACTIVE', validFrom: '2026-12-04', validUntil: null }, current),
+    ).toBe(false);
   });
   it('permits the exact start and end civil days', () => {
     const grant = { status: 'ACTIVE', validFrom: '2026-09-05', validUntil: '2026-09-05' };
@@ -44,7 +45,11 @@ describe('grantInAccessWindow', () => {
     expect(grantInAccessWindow(grant, '2026-09-06')).toBe(false);
   });
   it('rejects revoked and malformed grants', () => {
-    expect(grantInAccessWindow({ status: 'REVOKED', validFrom: null, validUntil: null }, current)).toBe(false);
-    expect(grantInAccessWindow({ status: 'ACTIVE', validFrom: 'invalid', validUntil: null }, current)).toBe(false);
+    expect(
+      grantInAccessWindow({ status: 'REVOKED', validFrom: null, validUntil: null }, current),
+    ).toBe(false);
+    expect(
+      grantInAccessWindow({ status: 'ACTIVE', validFrom: 'invalid', validUntil: null }, current),
+    ).toBe(false);
   });
 });
