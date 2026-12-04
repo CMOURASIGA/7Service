@@ -17,10 +17,16 @@ export async function POST(request: NextRequest) {
     process.env.APP_ENV === 'production' ||
     process.env.NEXT_PUBLIC_APP_ENV === 'production'
   )
-    return NextResponse.json({ error: 'archive_probe_unavailable' }, { status: 404, headers: noStore });
+    return NextResponse.json(
+      { error: 'archive_probe_unavailable' },
+      { status: 404, headers: noStore },
+    );
 
   if (process.env.CFISCAL_ARCHIVE_PROBE_ENABLED !== 'true')
-    return NextResponse.json({ error: 'archive_probe_disabled' }, { status: 503, headers: noStore });
+    return NextResponse.json(
+      { error: 'archive_probe_disabled' },
+      { status: 503, headers: noStore },
+    );
 
   try {
     const auth = await createClient();
@@ -40,7 +46,10 @@ export async function POST(request: NextRequest) {
     const secret = process.env.CFISCAL_GOOGLE_ARCHIVE_SECRET;
     const expectedFolderId = process.env.CFISCAL_ARCHIVE_TEST_FOLDER_ID;
     if (!endpoint || !secret || !expectedFolderId)
-      return NextResponse.json({ error: 'archive_probe_not_configured' }, { status: 503, headers: noStore });
+      return NextResponse.json(
+        { error: 'archive_probe_not_configured' },
+        { status: 503, headers: noStore },
+      );
 
     const result = await runCfiscalArchiveProbe({ endpoint, secret, expectedFolderId });
     return NextResponse.json(result, { status: 200, headers: noStore });
@@ -48,6 +57,9 @@ export async function POST(request: NextRequest) {
     if (isAppError(error) && (error.code === 'FORBIDDEN' || error.code === 'UNAUTHENTICATED'))
       return NextResponse.json({ error: 'forbidden' }, { status: 403, headers: noStore });
     // Never reflect Google, HMAC, Drive, Supabase or internal error details.
-    return NextResponse.json({ error: 'archive_probe_unconfirmed' }, { status: 502, headers: noStore });
+    return NextResponse.json(
+      { error: 'archive_probe_unconfirmed' },
+      { status: 502, headers: noStore },
+    );
   }
 }

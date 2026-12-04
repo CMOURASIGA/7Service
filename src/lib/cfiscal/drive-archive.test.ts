@@ -153,7 +153,6 @@ describe('Arquivamento de recibos CFiscal no Google Drive', () => {
   });
 });
 
-
 describe('Homologação em pasta segregada - receipt archive probe', () => {
   const expectedFolderId = '1oaLhlv8no0dmYs021GXiWsRzJdeEp5O6';
   const endpoint = 'https://script.google.com/macros/s/AKfycbyourdeployment/exec';

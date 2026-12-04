@@ -22,7 +22,9 @@ export async function runCfiscalArchiveProbe(input: {
     orderId: randomUUID(),
     identityId: randomUUID(),
     termsVersionId: randomUUID(),
-    termsSha256: createHash('sha256').update('CFISCAL_ARCHIVE_PROBE_ONLY_NO_CONTRACT').digest('hex'),
+    termsSha256: createHash('sha256')
+      .update('CFISCAL_ARCHIVE_PROBE_ONLY_NO_CONTRACT')
+      .digest('hex'),
     contractAccepted: true,
     risksAcknowledged: true,
     acceptedAt: now.toISOString(),
