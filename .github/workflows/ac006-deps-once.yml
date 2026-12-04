@@ -1,0 +1,45 @@
+name: AC006 one-time development dependency remediation
+on:
+  push:
+    branches: [develop]
+    paths: [.github/workflows/ac006-deps-once.yml]
+permissions:
+  contents: write
+jobs:
+  remediate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Attempt compatible lockfile-only npm security fixes
+        run: npm audit fix --package-lock-only --ignore-scripts
+      - name: Audit full dependency tree
+        run: npm audit --audit-level=moderate
+      - name: Audit production dependency tree
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Install repaired graph
+        run: npm ci --ignore-scripts
+      - name: Unit tests UTC
+        run: TZ=UTC npm test
+      - name: Unit tests Sao Paulo
+        run: TZ=America/Sao_Paulo npm test
+      - name: Lint and typecheck
+        run: |
+          npm run lint
+          npm run typecheck
+      - name: Commit verified repaired lockfile
+        run: |
+          set -euo pipefail
+          if [[ -n "$(git status --porcelain package-lock.json)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "fix(access): remediate compatible development dependency advisories"
+            git push origin HEAD:develop
+          fi
