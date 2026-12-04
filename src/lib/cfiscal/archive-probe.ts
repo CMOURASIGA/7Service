@@ -38,10 +38,12 @@ export async function runCfiscalArchiveProbe(input: {
     fetchFn: input.fetchFn,
   });
   return {
-    status: 'TEST_FILE_CONFIRMED' as const,
+    status: 'ARCHIVE_RESPONSE_VERIFIED' as const,
     fileId: result.fileId,
     receiptSha256,
     synthetic: true as const,
+    folderEchoMatched: true as const,
+    folderIndependentlyVerified: false as const,
     paymentCreated: false as const,
     licenseActivated: false as const,
   };
