@@ -21,7 +21,8 @@ jobs:
         continue-on-error: true # diagnostico; gate obrigatorio repetido ao final
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      - run: TZ=UTC npm test
+      - run: TZ=America/Sao_Paulo npm test
       - run: npm run format:check # gate obrigatorio
       - run: npm audit --omit=dev --audit-level=critical
 
