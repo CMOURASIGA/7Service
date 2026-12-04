@@ -122,13 +122,40 @@ describe('CFiscal centralized server-side entitlement', () => {
     }
   });
 
-  it('interrompe todas consultas comerciais quando o modo esta desligado', async () => {
+  it.each(['disabled', 'production', ''])(
+    'consulta licenca vigente mesmo com checkout mode=%s',
+    async (mode) => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date('2026-12-03T12:00:00.000Z'));
+        vi.stubEnv('CFISCAL_CHECKOUT_MODE', mode);
+        mocks.from.mockImplementation((table: string) => {
+          if (table === 'identities') return result({ id: 'identity-1' });
+          if (table === 'cfiscal_license_periods') return result([license]);
+          if (table === 'cfiscal_checkout_orders') return result({ status: 'APPROVED' });
+          if (table === 'cfiscal_terms_acceptances')
+            return result({ archive_status: 'ARCHIVED', drive_file_id: 'archive-1' });
+          if (table === 'client_memberships') return result({ id: 'membership-1' });
+          throw new Error('Unexpected table ' + table);
+        });
+        expect(await resolveCfiscalAccess()).toMatchObject({
+          authorized: true,
+          expiresAt: '2026-12-10T00:00:00.000Z',
+        });
+        expect(mocks.getUser).toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('continua bloqueando usuario sem sessao quando checkout esta desligado', async () => {
     vi.stubEnv('CFISCAL_CHECKOUT_MODE', 'disabled');
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
     expect(await resolveCfiscalAccess()).toMatchObject({
       authorized: false,
-      reason: 'commercial_flow_disabled',
-      httpStatus: 503,
+      reason: 'unauthorized',
+      httpStatus: 401,
     });
-    expect(mocks.getUser).not.toHaveBeenCalled();
   });
 });
