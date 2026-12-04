@@ -2,7 +2,7 @@ name: AC-008 dependency remediation candidate
 on:
   push:
     branches: [fix/ac008-commercial-readiness]
-    paths: [.github/workflows/ac008-lockfile-once.yml]
+    paths: [.github/workflows/ac008-lockfile-once.yml, tests/revocation-sync-ux.test.mjs]
 permissions:
   contents: write
 jobs:
