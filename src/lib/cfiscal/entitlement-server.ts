@@ -25,7 +25,9 @@ export async function resolveCfiscalAccess(): Promise<CfiscalAccessDecision> {
     httpStatus,
   });
 
-  if (process.env.CFISCAL_CHECKOUT_MODE !== 'test') return deny('commercial_flow_disabled', 503);
+  // Licenças já concedidas são consultadas independentemente do modo de checkout.
+  // CFISCAL_CHECKOUT_MODE e as flags financeiras continuam controlando somente
+  // contratação, cobrança e ativação nas respectivas rotas.
 
   const supabase = await createClient();
   const { data: auth, error: authError } = await supabase.auth.getUser();
