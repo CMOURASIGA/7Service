@@ -17,8 +17,10 @@ test('client and users use existing keyboard-accessible local tabs without URL n
 });
 test('portal never claims local provisioning without a verified destination response', () => {
   const portal = read('src/app/meus-sistemas/page.tsx');
+  const customerPortal = read('src/features/portal/components/customer-portal.tsx');
   assert.match(portal, /auth\.auth\.getUser\(\)/);
-  assert.match(portal, /A conexão com o produto ainda não foi verificada por este portal/);
-  assert.match(portal, /Acesso pelo portal em preparação/);
-  assert.match(portal, /disabled/);
+  assert.match(portal, /client_memberships/);
+  assert.match(customerPortal, /Integração de entrada pendente/);
+  assert.match(customerPortal, /item.status !== 'ACTIVE'/);
+  assert.match(customerPortal, /disabled/);
 });

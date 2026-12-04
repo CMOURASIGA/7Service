@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { brazilCivilDate } from '@/lib/domain-rules';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { subscriptionInAccessWindow } from '@/lib/integrations/subscription-validity';
 
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
     .eq('product_id', product.data.id);
   if (subscriptions.error)
     return NextResponse.json({ error: 'Authorization unavailable' }, { status: 503 });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = brazilCivilDate(new Date());
   const eligible = (subscriptions.data ?? []).filter((s) =>
     subscriptionInAccessWindow(
       {

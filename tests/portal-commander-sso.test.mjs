@@ -5,11 +5,15 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 test('portal launches only central authorized Commander with no token in URL', () => {
   const page = read('src/app/meus-sistemas/page.tsx');
   const launch = read('src/features/portal/components/commander-launch-button.tsx');
-  assert.match(page, /item\.productCode === 'COMMANDER7'/);
-  assert.match(page, /item\.status === 'ACTIVE'/);
+  const customerPortal = read('src/features/portal/components/customer-portal.tsx');
+  assert.match(customerPortal, /item\.productCode === 'COMMANDER7'/);
+  assert.match(customerPortal, /item\.status === 'ACTIVE'/);
   assert.match(page, /NEXT_PUBLIC_COMMANDER_SSO_ORIGIN/);
   assert.match(launch, /supabase\.auth\.getUser\(\)/);
-  assert.match(launch, /form\.method = 'POST'/);
-  assert.match(launch, /field\.name = 'centralAccessToken'/);
+  // The SSO handshake uses an origin-bound postMessage, never tokens in URLs.
+  assert.match(launch, /event.origin !== origin/);
+  assert.match(launch, /event.source !== popup/);
+  assert.match(launch, /SEVENSERVICE_CENTRAL_SESSION/);
+  assert.match(launch, /popup\.postMessage/);
   assert.doesNotMatch(launch, /searchParams\.set/);
 });

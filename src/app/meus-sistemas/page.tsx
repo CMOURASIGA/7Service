@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { brazilCivilDate } from '@/lib/domain-rules';
 import { CustomerPortal } from '@/features/portal/components/customer-portal';
 
 export const dynamic = 'force-dynamic';
@@ -81,7 +82,7 @@ export default async function CustomerApplicationsPage() {
   const subscriptions = new Map((subscriptionResult.data ?? []).map((item) => [item.id, item]));
   const products = new Map((productResult.data ?? []).map((item) => [item.id, item]));
   const roles = new Map((roleResult.data ?? []).map((item) => [item.id, item.name]));
-  const today = new Date().toISOString().slice(0, 10);
+  const today = brazilCivilDate(new Date());
   const visible = grants.flatMap((grant) => {
     const company = clients.get(grant.client_id);
     const subscription = subscriptions.get(grant.subscription_id);
