@@ -8,13 +8,17 @@ test('activated customer is sent to the personal portal, not the admin login', (
   const form = read('src/features/auth/components/set-password-form.tsx');
   const middleware = read('src/lib/supabase/middleware.ts');
   const portal = read('src/app/meus-sistemas/page.tsx');
+  const customerPortal = read('src/features/portal/components/customer-portal.tsx');
 
   assert.match(form, /router\.replace\('\/meus-sistemas'\)/);
   assert.match(form, /if \(mode === 'invite' && !activated\)/);
   assert.match(middleware, /request\.nextUrl\.pathname === '\/meus-sistemas'/);
   assert.match(portal, /auth\.auth\.getUser\(\)/);
   assert.match(portal, /auth_user_id/);
-  assert.match(portal, /Acesso pendente de confirmação/);
+  // Pending grants must not launch a product before activation.
+  assert.match(portal, /'PENDING'/);
+  assert.match(customerPortal, /item.status !== 'ACTIVE'/);
+  assert.match(customerPortal, /Aguardando ativação/);
 });
 
 test('OTP only confirms mailbox; account activation is finalized after password', () => {
