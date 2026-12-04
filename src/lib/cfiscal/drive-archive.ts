@@ -16,7 +16,6 @@ export type ArchiveEnvelope = {
   receiptSha256: string;
 };
 
-
 /**
  * Validates archive settings without sending or exposing credentials.
  * A successful result does not prove the destination folder is segregated.
@@ -93,7 +92,10 @@ export async function uploadCfiscalTermsReceipt(input: {
   if (getCfiscalReceiptHash(input.receipt) !== input.expectedHash) {
     throw new Error('receipt_hash_mismatch');
   }
-  const readiness = checkCfiscalArchiveReadiness({ endpoint: input.endpoint, secret: input.secret });
+  const readiness = checkCfiscalArchiveReadiness({
+    endpoint: input.endpoint,
+    secret: input.secret,
+  });
   if (!readiness.ready) throw new Error(readiness.reason);
 
   const payload: ArchiveEnvelope = {
