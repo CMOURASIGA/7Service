@@ -8,12 +8,14 @@ export type CfiscalTermsReceipt = {
   contractAccepted: true;
   risksAcknowledged: true;
   acceptedAt: string;
+  syntheticProbe?: true;
 };
 
 export type ArchiveEnvelope = {
   timestamp: string;
   receipt: CfiscalTermsReceipt;
   receiptSha256: string;
+  expectedFolderId?: string;
 };
 
 /**
@@ -69,6 +71,7 @@ export function signCfiscalArchivePayload(payload: ArchiveEnvelope, secret: stri
 export function verifyCfiscalArchiveResponse(
   result: unknown,
   receiptSha256: string,
+  expectedFolderId?: string,
 ): { fileId: string } {
   if (typeof result !== 'object' || !result) throw new Error('archive_invalid_response');
   const response = result as Record<string, unknown>;
@@ -76,7 +79,8 @@ export function verifyCfiscalArchiveResponse(
     response.ok !== true ||
     typeof response.fileId !== 'string' ||
     !/^[a-zA-Z0-9_-]{15,256}$/.test(response.fileId) ||
-    response.receiptSha256 !== receiptSha256
+    response.receiptSha256 !== receiptSha256 ||
+    (expectedFolderId !== undefined && response.folderId !== expectedFolderId)
   )
     throw new Error('archive_unconfirmed');
   return { fileId: response.fileId };
@@ -88,6 +92,7 @@ export async function uploadCfiscalTermsReceipt(input: {
   endpoint: string;
   secret: string;
   fetchFn?: typeof fetch;
+  expectedFolderId?: string;
 }): Promise<{ fileId: string }> {
   if (getCfiscalReceiptHash(input.receipt) !== input.expectedHash) {
     throw new Error('receipt_hash_mismatch');
@@ -98,7 +103,16 @@ export async function uploadCfiscalTermsReceipt(input: {
   });
   if (!readiness.ready) throw new Error(readiness.reason);
 
+  // Test probes are bound to a specific isolated folder. The remote Apps Script
+  // must echo the actual folderId; legacy responses without it fail closed.
+  if (
+    input.expectedFolderId !== undefined &&
+    !/^[A-Za-z0-9_-]{15,256}$/.test(input.expectedFolderId)
+  ) {
+    throw new Error('archive_test_folder_invalid');
+  }
   const payload: ArchiveEnvelope = {
+    ...(input.expectedFolderId ? { expectedFolderId: input.expectedFolderId } : {}),
     timestamp: new Date().toISOString(),
     receipt: input.receipt,
     receiptSha256: input.expectedHash,
@@ -116,7 +130,7 @@ export async function uploadCfiscalTermsReceipt(input: {
   });
   if (!result.ok) throw new Error('archive_http_failed');
   const body = await result.json().catch(() => null);
-  return verifyCfiscalArchiveResponse(body, input.expectedHash);
+  return verifyCfiscalArchiveResponse(body, input.expectedHash, input.expectedFolderId);
 }
 
 /**

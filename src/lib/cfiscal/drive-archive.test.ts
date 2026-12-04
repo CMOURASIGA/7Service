@@ -152,3 +152,56 @@ describe('Arquivamento de recibos CFiscal no Google Drive', () => {
     expect(fn.mock.calls[0][1].method).toBe('POST');
   });
 });
+
+describe('Homologação em pasta segregada - receipt archive probe', () => {
+  const expectedFolderId = '1oaLhlv8no0dmYs021GXiWsRzJdeEp5O6';
+  const endpoint = 'https://script.google.com/macros/s/AKfycbyourdeployment/exec';
+  it('refuses an archive response without confirmed destination folder', async () => {
+    const probe = { ...receipt, syntheticProbe: true as const };
+    const hash = getCfiscalReceiptHash(probe);
+    const fn = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        fileId: '1AbCdEFGHijklmNoPqRsTuVwX',
+        receiptSha256: hash,
+      }),
+    });
+    await expect(
+      uploadCfiscalTermsReceipt({
+        receipt: probe,
+        expectedHash: hash,
+        endpoint,
+        secret,
+        expectedFolderId,
+        fetchFn: fn as unknown as typeof fetch,
+      }),
+    ).rejects.toThrow('archive_unconfirmed');
+  });
+  it('accepts a test file only when signed receipt hash and actual folder match', async () => {
+    const probe = { ...receipt, syntheticProbe: true as const };
+    const hash = getCfiscalReceiptHash(probe);
+    const fn = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        fileId: '1AbCdEFGHijklmNoPqRsTuVwX',
+        receiptSha256: hash,
+        folderId: expectedFolderId,
+      }),
+    });
+    const result = await uploadCfiscalTermsReceipt({
+      receipt: probe,
+      expectedHash: hash,
+      endpoint,
+      secret,
+      expectedFolderId,
+      fetchFn: fn as unknown as typeof fetch,
+    });
+    expect(result.fileId).toBe('1AbCdEFGHijklmNoPqRsTuVwX');
+    const signed = JSON.parse(fn.mock.calls[0][1].body);
+    expect(signed.payload.expectedFolderId).toBe(expectedFolderId);
+    expect(signed.payload.receipt.syntheticProbe).toBe(true);
+    expect(isValidArchiveSignature(signed.payload, secret, signed.signature)).toBe(true);
+  });
+});
