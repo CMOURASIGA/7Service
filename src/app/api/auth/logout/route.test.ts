@@ -29,6 +29,20 @@ describe('POST /api/auth/logout HTTP contract', () => {
     expect(mocks.signOut).not.toHaveBeenCalled();
   });
 
+  it('logs out through loopback IP when request URL was normalized to localhost', async () => {
+    mocks.signOut.mockResolvedValue({ error: null });
+    const request = new NextRequest('https://localhost:58436/api/auth/logout', {
+      method: 'POST',
+      headers: {
+        host: '127.0.0.1:58436',
+        origin: 'https://127.0.0.1:58436',
+      },
+    });
+    const response = await POST(request);
+    expect(response.status).toBe(200);
+    expect(mocks.signOut).toHaveBeenCalledOnce();
+  });
+
   it('signs out the Supabase session and returns JSON with no-store', async () => {
     mocks.signOut.mockResolvedValue({ error: null });
     const request = new NextRequest('https://app.example.test/api/auth/logout', {
