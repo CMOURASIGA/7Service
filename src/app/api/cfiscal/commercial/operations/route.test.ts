@@ -11,7 +11,7 @@ import { POST } from './route';
 function request(value: unknown, contentType = 'application/json') {
   return new NextRequest('https://access.example.test/api/cfiscal/commercial/operations', {
     method: 'POST',
-    headers: { 'content-type': contentType },
+    headers: { 'content-type': contentType, origin: 'https://access.example.test' },
     body: typeof value === 'string' ? value : JSON.stringify(value),
   });
 }
@@ -92,6 +92,42 @@ describe('CFiscal commercial operations | direct HTTP route tests', () => {
     expect((await POST(request({ operation: 'activate_license' }))).status).toBe(400);
     expect((await POST(request('{', 'application/json'))).status).toBe(400);
     expect((await POST(request('operation=audit_ibs_total', 'text/plain'))).status).toBe(415);
+  });
+
+  it('CT-AC-009a: aceita Host de loopback quando nextUrl foi normalizada pelo proxy', async () => {
+    mocks.resolve.mockResolvedValue({
+      authorized: true,
+      expiresAt: '2026-12-10T13:00:00.000Z',
+      serverNow: '2026-12-03T13:00:00.000Z',
+    });
+    const response = await POST(
+      new NextRequest('https://localhost:58436/api/cfiscal/commercial/operations', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'https://127.0.0.1:58436',
+          host: '127.0.0.1:58436',
+        },
+        body: JSON.stringify({ operation: 'list_nfse_local' }),
+      }),
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it('CT-AC-009b: recusa POST sem Origin mesmo com autorização de licença', async () => {
+    mocks.resolve.mockResolvedValue({
+      authorized: true,
+      expiresAt: '2026-12-10T13:00:00.000Z',
+      serverNow: '2026-12-03T13:00:00.000Z',
+    });
+    const response = await POST(
+      new NextRequest('https://access.example.test/api/cfiscal/commercial/operations', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ operation: 'list_nfse_local' }),
+      }),
+    );
+    expect(response.status).toBe(403);
   });
 
   it('CT-AC-009: recusa origin externo mesmo com licenca valida', async () => {
