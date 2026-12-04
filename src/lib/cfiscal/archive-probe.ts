@@ -26,6 +26,7 @@ export async function runCfiscalArchiveProbe(input: {
     contractAccepted: true,
     risksAcknowledged: true,
     acceptedAt: now.toISOString(),
+    syntheticProbe: true,
   };
   const receiptSha256 = getCfiscalReceiptHash(receipt);
   const result = await uploadCfiscalTermsReceipt({
