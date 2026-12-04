@@ -36,7 +36,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Format relevant files
-        run: npx prettier --write tests/cfiscal-archive-appsscript.test.mjs src/app/api/cfiscal/commercial/archive-probe/route.ts src/app/api/cfiscal/commercial/archive-probe/route.test.ts docs/CFISCAL_ARCHIVE_PROBE.md scripts/cfiscal-archive-test/README.md scripts/cfiscal-archive-test/appsscript.json
+        run: npx prettier --write scripts/cfiscal-archive-test/Code.gs tests/cfiscal-archive-appsscript.test.mjs src/app/api/cfiscal/commercial/archive-probe/route.ts src/app/api/cfiscal/commercial/archive-probe/route.test.ts docs/CFISCAL_ARCHIVE_PROBE.md scripts/cfiscal-archive-test/README.md scripts/cfiscal-archive-test/appsscript.json
       - name: Static JS syntax and HMAC/Drive contract tests
         run: |
           node --check tests/cfiscal-archive-appsscript.test.mjs
@@ -58,7 +58,7 @@ jobs:
           if [[ -n "$(git status --porcelain src tests docs scripts)" ]]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add tests/cfiscal-archive-appsscript.test.mjs src/app/api/cfiscal/commercial/archive-probe/route.ts src/app/api/cfiscal/commercial/archive-probe/route.test.ts docs/CFISCAL_ARCHIVE_PROBE.md scripts/cfiscal-archive-test/README.md scripts/cfiscal-archive-test/appsscript.json
+            git add scripts/cfiscal-archive-test/Code.gs tests/cfiscal-archive-appsscript.test.mjs src/app/api/cfiscal/commercial/archive-probe/route.ts src/app/api/cfiscal/commercial/archive-probe/route.test.ts docs/CFISCAL_ARCHIVE_PROBE.md scripts/cfiscal-archive-test/README.md scripts/cfiscal-archive-test/appsscript.json
             git commit -m "style(cfiscal): format AC013 Apps Script integration tests and docs"
             git push origin HEAD:feat/ac013-appsscript-isolated-archive
           fi
