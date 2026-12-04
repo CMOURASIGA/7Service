@@ -15,7 +15,8 @@ test('client navigation is separated into five tabs', () => {
   ]) {
     assert.ok(page.includes(label));
   }
-  assert.match(page, /activeTab === 'dados'/);
+  assert.match(page, /<WorkspaceTabs/);
+  assert.match(page, /id: 'dados'/);
 });
 
 test('registration grants only the selected and verified client product', () => {
@@ -30,9 +31,11 @@ test('registration grants only the selected and verified client product', () => 
 
 test('product portal fails closed before destination provisioning is verified', () => {
   const portal = read('src/app/meus-sistemas/page.tsx');
+  const customerPortal = read('src/features/portal/components/customer-portal.tsx');
   assert.match(portal, /auth\.auth\.getUser\(\)/);
   assert.match(portal, /eq\('auth_user_id', data\.user\.id\)/);
   assert.match(portal, /client_memberships/);
-  assert.match(portal, /Acesso pendente de confirmação/);
-  assert.match(portal, /disabled/);
+  assert.match(portal, /'PENDING'/);
+  assert.match(customerPortal, /item.status !== 'ACTIVE'/);
+  assert.match(customerPortal, /disabled/);
 });
