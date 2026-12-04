@@ -13,7 +13,12 @@ export type SandboxConfiguration = {
     mercadoPago: { configured: boolean };
     webhook: { configured: boolean };
     database: { configured: boolean };
-    gates: { checkoutTestMode: boolean; checkoutEnabled: boolean; archiveEnabled: boolean; licenseActivationEnabled: boolean };
+    gates: {
+      checkoutTestMode: boolean;
+      checkoutEnabled: boolean;
+      archiveEnabled: boolean;
+      licenseActivationEnabled: boolean;
+    };
   };
   externallyVerified: false;
 };
@@ -27,14 +32,14 @@ export function assessCfiscalSandboxConfiguration(
   });
   const mercadoPago = Boolean(
     env.MERCADOPAGO_ACCESS_TOKEN_TEST &&
-      env.CFISCAL_MP_APPLICATION_ID &&
-      env.CFISCAL_MP_SELLER_ID_TEST,
+    env.CFISCAL_MP_APPLICATION_ID &&
+    env.CFISCAL_MP_SELLER_ID_TEST,
   );
   const webhook = Boolean(env.MERCADOPAGO_WEBHOOK_SECRET_TEST);
   const database = Boolean(
     env.NEXT_PUBLIC_SUPABASE_URL &&
-      env.NEXT_PUBLIC_SUPABASE_ANON_KEY &&
-      env.SUPABASE_SERVICE_ROLE_KEY,
+    env.NEXT_PUBLIC_SUPABASE_ANON_KEY &&
+    env.SUPABASE_SERVICE_ROLE_KEY,
   );
   const gates = {
     checkoutTestMode: env.CFISCAL_CHECKOUT_MODE === 'test',
@@ -44,11 +49,7 @@ export function assessCfiscalSandboxConfiguration(
   };
   // Readiness is a configuration inventory, not permission to collect money.
   const complete =
-    archive.ready &&
-    mercadoPago &&
-    webhook &&
-    database &&
-    Object.values(gates).every(Boolean);
+    archive.ready && mercadoPago && webhook && database && Object.values(gates).every(Boolean);
   return {
     status: complete ? 'CONFIGURED_UNVERIFIED' : 'BLOCKED',
     environment: 'non_production',
