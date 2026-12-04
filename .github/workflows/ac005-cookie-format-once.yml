@@ -1,0 +1,35 @@
+name: One-time AC005 cookie formatting and TZ check
+on:
+  push:
+    branches: [develop]
+    paths: [.github/workflows/ac005-cookie-format-once.yml]
+permissions:
+  contents: write
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx prettier --write src/lib/supabase/client.ts src/lib/supabase/server.ts src/lib/supabase/middleware.ts
+      - name: Validate both timezones
+        run: |
+          TZ=UTC npm test
+          TZ=America/Sao_Paulo npm test
+      - name: Commit formatting
+        run: |
+          set -euo pipefail
+          if [[ -n "$(git status --porcelain)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add src/lib/supabase/client.ts src/lib/supabase/server.ts src/lib/supabase/middleware.ts
+            git commit -m "style(access): format Secure cookie settings"
+            git push origin HEAD:develop
+          fi
