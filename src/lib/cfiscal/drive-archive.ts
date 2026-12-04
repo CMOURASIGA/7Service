@@ -16,6 +16,44 @@ export type ArchiveEnvelope = {
   receiptSha256: string;
 };
 
+
+/**
+ * Validates archive settings without sending or exposing credentials.
+ * A successful result does not prove the destination folder is segregated.
+ */
+export type ArchiveReadiness =
+  | { ready: true }
+  | {
+      ready: false;
+      reason: 'archive_not_configured' | 'archive_endpoint_not_trusted' | 'archive_secret_invalid';
+    };
+
+export function checkCfiscalArchiveReadiness(input: {
+  endpoint?: string | null;
+  secret?: string | null;
+}): ArchiveReadiness {
+  if (!input.endpoint?.trim() || !input.secret?.trim())
+    return { ready: false, reason: 'archive_not_configured' };
+  if (input.secret.length < 32) return { ready: false, reason: 'archive_secret_invalid' };
+  let endpoint: URL;
+  try {
+    endpoint = new URL(input.endpoint);
+  } catch {
+    return { ready: false, reason: 'archive_endpoint_not_trusted' };
+  }
+  if (
+    endpoint.protocol !== 'https:' ||
+    endpoint.hostname !== 'script.google.com' ||
+    !/^\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(endpoint.pathname) ||
+    endpoint.search ||
+    endpoint.hash ||
+    endpoint.username ||
+    endpoint.password
+  )
+    return { ready: false, reason: 'archive_endpoint_not_trusted' };
+  return { ready: true };
+}
+
 export function serializeCfiscalTermsReceipt(receipt: CfiscalTermsReceipt): string {
   return JSON.stringify(receipt);
 }
@@ -55,17 +93,8 @@ export async function uploadCfiscalTermsReceipt(input: {
   if (getCfiscalReceiptHash(input.receipt) !== input.expectedHash) {
     throw new Error('receipt_hash_mismatch');
   }
-  const endpoint = new URL(input.endpoint);
-  if (
-    endpoint.protocol !== 'https:' ||
-    endpoint.hostname !== 'script.google.com' ||
-    !/^\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(endpoint.pathname) ||
-    endpoint.search ||
-    endpoint.hash ||
-    endpoint.username ||
-    endpoint.password
-  )
-    throw new Error('archive_endpoint_not_trusted');
+  const readiness = checkCfiscalArchiveReadiness({ endpoint: input.endpoint, secret: input.secret });
+  if (!readiness.ready) throw new Error(readiness.reason);
 
   const payload: ArchiveEnvelope = {
     timestamp: new Date().toISOString(),
