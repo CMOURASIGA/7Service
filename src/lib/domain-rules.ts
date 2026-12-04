@@ -36,10 +36,11 @@ export function getSubscriptionEffectiveStatus(
     return 'ACTIVE';
   }
 
-  const today = dateOnly(referenceDate);
-  const end = new Date(`${subscription.endDate}T00:00:00.000Z`);
-  const graceEnd = new Date(end);
-  graceEnd.setUTCDate(graceEnd.getUTCDate() + subscription.graceDays);
+  // Contratos brasileiros usam a data civil completa em America/Sao_Paulo.
+  // Isso não se aplica à licença CFiscal, cujo prazo é de 168 horas exatas.
+  const today = brazilCivilDate(referenceDate);
+  const end = subscription.endDate;
+  const graceEnd = addCivilDays(end, subscription.graceDays);
 
   if (today <= end) {
     return 'ACTIVE';
@@ -81,6 +82,21 @@ export function canGrantAccess(usage: LicenseUsage): boolean {
   return usage.available > 0;
 }
 
-function dateOnly(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+const brazilianDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+function brazilCivilDate(date: Date): string {
+  const parts = brazilianDateFormatter.formatToParts(date);
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+function addCivilDays(date: string, days: number): string {
+  const midnightUtc = new Date(`${date}T00:00:00.000Z`);
+  midnightUtc.setUTCDate(midnightUtc.getUTCDate() + days);
+  return midnightUtc.toISOString().slice(0, 10);
 }
