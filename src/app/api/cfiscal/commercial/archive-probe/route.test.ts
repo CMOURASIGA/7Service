@@ -55,8 +55,8 @@ describe('Archive probe is disabled unless explicitly configured', () => {
 
   it('never creates payment or activates license and does not leak configuration', async () => {
     vi.stubEnv('CFISCAL_ARCHIVE_PROBE_ENABLED', 'true');
-    vi.stubEnv('CFISCAL_GOOGLE_ARCHIVE_URL', 'https://script.google.com/macros/s/test/exec');
-    vi.stubEnv('CFISCAL_GOOGLE_ARCHIVE_SECRET', 'super-secret-very-long-value');
+    vi.stubEnv('CFISCAL_ARCHIVE_TEST_URL', 'https://script.google.com/macros/s/test/exec');
+    vi.stubEnv('CFISCAL_ARCHIVE_TEST_SECRET', 'super-secret-very-long-value');
     vi.stubEnv('CFISCAL_ARCHIVE_TEST_FOLDER_ID', '1oaLhlv8no0dmYs021GXiWsRzJdeEp5O6');
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'test-user' } }, error: null });
     mocks.permission.mockResolvedValue(undefined);
