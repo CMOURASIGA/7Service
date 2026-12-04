@@ -1,0 +1,37 @@
+name: One-time AC005 dependency and formatting maintenance
+on:
+  push:
+    branches: [develop]
+    paths: [.github/workflows/ac005-maintenance-once.yml]
+permissions:
+  contents: write
+jobs:
+  maintenance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Update patched Next.js and lockfile
+        run: npm install --save-exact --ignore-scripts next@16.4.6 eslint-config-next@16.4.6
+      - name: Format modified source
+        run: npx prettier --write src/lib/cfiscal/entitlement-server.ts src/lib/cfiscal/entitlement-server.test.ts src/lib/auth/same-browser-origin.ts src/app/api/auth/logout/route.ts src/app/api/auth/logout/route.test.ts src/app/api/cfiscal/commercial/operations/route.ts src/app/api/cfiscal/commercial/operations/route.test.ts src/lib/domain-rules.ts src/lib/domain-rules.test.ts
+      - name: Validate both timezones
+        run: |
+          TZ=UTC npm test
+          TZ=America/Sao_Paulo npm test
+      - name: Commit changes
+        run: |
+          set -euo pipefail
+          if [[ -n "$(git status --porcelain)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json src/lib/cfiscal/entitlement-server.ts src/lib/cfiscal/entitlement-server.test.ts src/lib/auth/same-browser-origin.ts src/app/api/auth/logout/route.ts src/app/api/auth/logout/route.test.ts src/app/api/cfiscal/commercial/operations/route.ts src/app/api/cfiscal/commercial/operations/route.test.ts src/lib/domain-rules.ts src/lib/domain-rules.test.ts
+            git commit -m "fix(access): patch Next.js and format AC-005 corrections"
+            git push origin HEAD:develop
+          fi
