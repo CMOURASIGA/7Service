@@ -11,11 +11,32 @@
 ## Configuração exigida APENAS no ambiente preview isolado
 - `CFISCAL_ARCHIVE_PROBE_ENABLED=true` (desligada por padrão).
 - `CFISCAL_ARCHIVE_TEST_FOLDER_ID=1oaLhlv8no0dmYs021GXiWsRzJdeEp5O6`.
-- `CFISCAL_GOOGLE_ARCHIVE_URL`: URL HTTPS de implantação Google Apps Script do arquivador.
-- `CFISCAL_GOOGLE_ARCHIVE_SECRET`: segredo HMAC existente, mantido exclusivamente no servidor.
+- `CFISCAL_ARCHIVE_TEST_URL`: URL HTTPS de implantação Google Apps Script do arquivador.
+- `CFISCAL_ARCHIVE_TEST_SECRET`: segredo HMAC existente, mantido exclusivamente no servidor.
 - Auth/DB segregados, sem contas de clientes ou pedidos reais.
 
 **Nunca** ligar `CFISCAL_CHECKOUT_ENABLED` nem `CFISCAL_LICENSE_ACTIVATION_ENABLED` para esta prova. O limite de builds do preview na Vercel precisa ser resolvido sem contratar upgrade ou promover produção antes de tentar a chamada.
+
+## Receptor exclusivo de homologação (AC-013)
+
+Criar **um projeto novo** Google Apps Script com os arquivos de `scripts/cfiscal-archive-test/`. Não modificar o Apps Script comercial já existente. A pasta de teste é a única autorizada para este receptor.
+
+Configurar nas **propriedades do projeto Apps Script**:
+- `CFISCAL_ARCHIVE_TEST_ENABLED=true`
+- `CFISCAL_ARCHIVE_TEST_FOLDER_ID=1oaLhlv8no0dmYs021GXiWsRzJdeEp5O6`
+- `CFISCAL_ARCHIVE_TEST_SECRET` com pelo menos 32 caracteres, exclusivo deste teste
+
+Implantar como Web App em nome do proprietário da pasta, com acesso à URL por quem a conhece. A segurança vem de HMAC, prazo, idempotência e travas de pasta, não da obscuridade da URL. O script deve ser publicado usando apenas autorização apropriada à conta de testes. Conferir as permissões antes de testar.
+
+No **Access de homologação**, configurar separadamente:
+- `CFISCAL_ARCHIVE_PROBE_ENABLED=true`, temporariamente
+- `CFISCAL_ARCHIVE_TEST_FOLDER_ID=1oaLhlv8no0dmYs021GXiWsRzJdeEp5O6`
+- `CFISCAL_ARCHIVE_TEST_URL` apontando à implantação nova de homologação
+- `CFISCAL_ARCHIVE_TEST_SECRET` com o mesmo segredo da implantação nova, **não** o segredo do arquivador comercial
+
+**Não reutilizar** `CFISCAL_GOOGLE_ARCHIVE_URL` e `CFISCAL_GOOGLE_ARCHIVE_SECRET` nesta prova; eles pertencem ao fluxo comercial e permanecem inalterados. Deixar `CFISCAL_CHECKOUT_ENABLED` e `CFISCAL_LICENSE_ACTIVATION_ENABLED` desligados.
+
+O teste sem criptografia real de ponta a ponta é evidência de código apenas. Para confirmar a implantação, executar o endpoint do Access e inspecionar o arquivo por ID diretamente no Drive.
 
 ## Contrato do Apps Script
 - Receber `{payload, signature}` no POST, verificar HMAC SHA-256 usando bytes UTF-8 de `JSON.stringify(payload)`, e confirmar `payload.receiptSha256`.
