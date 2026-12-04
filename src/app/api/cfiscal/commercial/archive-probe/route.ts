@@ -42,8 +42,8 @@ export async function POST(request: NextRequest) {
     if (rawBody.length !== 0)
       return NextResponse.json({ error: 'empty_body_required' }, { status: 400, headers: noStore });
 
-    const endpoint = process.env.CFISCAL_GOOGLE_ARCHIVE_URL;
-    const secret = process.env.CFISCAL_GOOGLE_ARCHIVE_SECRET;
+    const endpoint = process.env.CFISCAL_ARCHIVE_TEST_URL;
+    const secret = process.env.CFISCAL_ARCHIVE_TEST_SECRET;
     const expectedFolderId = process.env.CFISCAL_ARCHIVE_TEST_FOLDER_ID;
     if (!endpoint || !secret || !expectedFolderId)
       return NextResponse.json(
