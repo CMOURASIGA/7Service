@@ -2,7 +2,10 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { brazilCivilDate } from '@/lib/domain-rules';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { subscriptionInAccessWindow } from '@/lib/integrations/subscription-validity';
+import {
+  grantInAccessWindow,
+  subscriptionInAccessWindow,
+} from '@/lib/integrations/subscription-validity';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -108,8 +111,11 @@ export async function POST(request: Request) {
     );
   if (accesses.error)
     return NextResponse.json({ error: 'Authorization unavailable' }, { status: 503 });
-  const active = (accesses.data ?? []).filter(
-    (a) => (!a.valid_from || a.valid_from <= today) && (!a.valid_until || a.valid_until >= today),
+  const active = (accesses.data ?? []).filter((a) =>
+    grantInAccessWindow(
+      { status: 'ACTIVE', validFrom: a.valid_from, validUntil: a.valid_until },
+      today,
+    ),
   );
   if (!active.length) return denied();
   const roles = await db

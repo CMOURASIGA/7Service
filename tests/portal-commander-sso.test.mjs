@@ -17,3 +17,14 @@ test('portal launches only central authorized Commander with no token in URL', (
   assert.match(launch, /popup\.postMessage/);
   assert.doesNotMatch(launch, /searchParams\.set/);
 });
+
+test('customer portal blocks future and expired grants before offering Commander', () => {
+  const page = read('src/app/meus-sistemas/page.tsx');
+  const endpoint = read('src/app/api/integrations/7commander/regrant-decision/route.ts');
+  const shared = read('src/lib/integrations/subscription-validity.ts');
+  assert.match(page, /valid_from,valid_until/);
+  assert.match(page, /grantInAccessWindow/);
+  assert.match(endpoint, /grantInAccessWindow/);
+  assert.match(shared, /today < from/);
+  assert.match(shared, /today > until/);
+});

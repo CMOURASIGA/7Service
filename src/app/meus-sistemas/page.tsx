@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { brazilCivilDate } from '@/lib/domain-rules';
+import { grantInAccessWindow } from '@/lib/integrations/subscription-validity';
 import { CustomerPortal } from '@/features/portal/components/customer-portal';
 
 export const dynamic = 'force-dynamic';
@@ -46,7 +47,7 @@ export default async function CustomerApplicationsPage() {
       .eq('status', 'ACTIVE'),
     db
       .from('user_product_access')
-      .select('client_id,subscription_id,product_role_id,status')
+      .select('client_id,subscription_id,product_role_id,status,valid_from,valid_until')
       .eq('identity_id', identity.id)
       .in('status', ['ACTIVE', 'PENDING', 'REVOKED']),
   ]);
@@ -103,7 +104,12 @@ export default async function CustomerApplicationsPage() {
       subscription.status !== 'ACTIVE' ||
       product.status !== 'ACTIVE' ||
       subscription.start_date > today ||
-      (expiresAt !== null && today > expiresAt)
+      (expiresAt !== null && today > expiresAt) ||
+      (grant.status === 'ACTIVE' &&
+        !grantInAccessWindow(
+          { status: grant.status, validFrom: grant.valid_from, validUntil: grant.valid_until },
+          today,
+        ))
     )
       return [];
     return [
