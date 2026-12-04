@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const code = readFileSync(
-  new URL('../scripts/cfiscal-archive-test/Code.gs', import.meta.url), 'utf8'
+  new URL('../scripts/cfiscal-archive-test/Code.gs', import.meta.url),
+  'utf8',
 );
 const folderId = '1oaLhlv8no0dmYs021GXiWsRzJdeEp5O6';
 const secret = 'X'.repeat(64);
@@ -32,7 +33,9 @@ function env() {
       return file;
     },
     getFilesByName: (name) =>
-      iterator([...files.values()].filter((record) => record.name === name).map((record) => record.file)),
+      iterator(
+        [...files.values()].filter((record) => record.name === name).map((record) => record.file),
+      ),
   };
   const iterator = (entries) => {
     let i = 0;
@@ -68,7 +71,9 @@ function env() {
       MimeType: { JSON: 'application/json' },
       createTextOutput: (body) => ({
         body,
-        setMimeType() { return this; },
+        setMimeType() {
+          return this;
+        },
       }),
     },
     MimeType: { PLAIN_TEXT: 'text/plain' },
@@ -79,10 +84,15 @@ function env() {
   };
   runInNewContext(code, context, { filename: 'Code.gs' });
   return {
-    invoke: (body) => JSON.parse(context.doPost({
-      postData: { contents: JSON.stringify(body) },
-    }).body),
-    props, files, context,
+    invoke: (body) =>
+      JSON.parse(
+        context.doPost({
+          postData: { contents: JSON.stringify(body) },
+        }).body,
+      ),
+    props,
+    files,
+    context,
   };
 }
 
@@ -117,7 +127,10 @@ test('AC-013: HMAC synthetic probe archives once in isolated folder', () => {
   assert.equal(a.folderId, folderId);
   assert.equal(a.receiptSha256, signed.payload.receiptSha256);
   assert.equal(fake.files.size, 1);
-  assert.equal([...fake.files.values()][0].name, 'CFISCAL_PROBE_NO_PAYMENT_' + signed.payload.receipt.orderId + '.json');
+  assert.equal(
+    [...fake.files.values()][0].name,
+    'CFISCAL_PROBE_NO_PAYMENT_' + signed.payload.receipt.orderId + '.json',
+  );
   assert.equal(JSON.parse([...fake.files.values()][0].content).syntheticProbe, true);
   const again = fake.invoke(signed);
   assert.equal(again.ok, true);
@@ -129,23 +142,47 @@ test('AC-013: rejects tamper, unsigned, wrong folder and commercial receipts', (
   const fake = env();
   const signed = envelope();
   assert.equal(fake.invoke({ ...signed, signature: 'a'.repeat(64) }).ok, false);
-  assert.equal(fake.invoke({ ...signed, payload: {
-    ...signed.payload, expectedFolderId: 'other-test-folder-123456',
-  }}).ok, false);
-  assert.equal(fake.invoke({ ...signed, payload: {
-    ...signed.payload, receipt: { ...signed.payload.receipt, syntheticProbe: false },
-  }}).ok, false);
+  assert.equal(
+    fake.invoke({
+      ...signed,
+      payload: {
+        ...signed.payload,
+        expectedFolderId: 'other-test-folder-123456',
+      },
+    }).ok,
+    false,
+  );
+  assert.equal(
+    fake.invoke({
+      ...signed,
+      payload: {
+        ...signed.payload,
+        receipt: { ...signed.payload.receipt, syntheticProbe: false },
+      },
+    }).ok,
+    false,
+  );
   assert.equal(fake.files.size, 0);
 });
 
 test('AC-013: stale and future-dated payloads fail closed', () => {
   const fake = env();
-  assert.equal(fake.invoke(envelope({
-    timestamp: new Date(Date.now() - 6 * 60 * 1000).toISOString(),
-  })).ok, false);
-  assert.equal(fake.invoke(envelope({
-    timestamp: new Date(Date.now() + 6 * 60 * 1000).toISOString(),
-  })).ok, false);
+  assert.equal(
+    fake.invoke(
+      envelope({
+        timestamp: new Date(Date.now() - 6 * 60 * 1000).toISOString(),
+      }),
+    ).ok,
+    false,
+  );
+  assert.equal(
+    fake.invoke(
+      envelope({
+        timestamp: new Date(Date.now() + 6 * 60 * 1000).toISOString(),
+      }),
+    ).ok,
+    false,
+  );
   assert.equal(fake.files.size, 0);
 });
 

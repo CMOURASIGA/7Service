@@ -1,6 +1,6 @@
 # Receptor Google Apps Script para homologação CFiscal
 
-**Finalidade:** comprovar o arquivamento de um recibo *sintético* enviado pelo Access. Este projeto Apps Script não processa pagamentos, não registra termos juridicamente válidos e não concede licenças.
+**Finalidade:** comprovar o arquivamento de um recibo _sintético_ enviado pelo Access. Este projeto Apps Script não processa pagamentos, não registra termos juridicamente válidos e não concede licenças.
 
 ## Arquivos
 
