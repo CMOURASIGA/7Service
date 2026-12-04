@@ -23,6 +23,8 @@ jobs:
       - run: npm run typecheck
       - run: TZ=UTC npm test
       - run: TZ=America/Sao_Paulo npm test
+      - run: TZ=UTC node --test tests/*.test.mjs
+      - run: TZ=America/Sao_Paulo node --test tests/*.test.mjs
       - run: npm run format:check # gate obrigatorio
       - run: npm audit --omit=dev --audit-level=critical
 
