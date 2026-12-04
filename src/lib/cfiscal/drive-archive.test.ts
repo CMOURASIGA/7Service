@@ -158,18 +158,20 @@ describe('Homologação em pasta segregada - receipt archive probe', () => {
   const expectedFolderId = '1oaLhlv8no0dmYs021GXiWsRzJdeEp5O6';
   const endpoint = 'https://script.google.com/macros/s/AKfycbyourdeployment/exec';
   it('refuses an archive response without confirmed destination folder', async () => {
+    const probe = { ...receipt, syntheticProbe: true as const };
+    const hash = getCfiscalReceiptHash(probe);
     const fn = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
         ok: true,
         fileId: '1AbCdEFGHijklmNoPqRsTuVwX',
-        receiptSha256: receiptHash,
+        receiptSha256: hash,
       }),
     });
     await expect(
       uploadCfiscalTermsReceipt({
-        receipt: { ...receipt, syntheticProbe: true },
-        expectedHash: getCfiscalReceiptHash({ ...receipt, syntheticProbe: true }),
+        receipt: probe,
+        expectedHash: hash,
         endpoint,
         secret,
         expectedFolderId,
