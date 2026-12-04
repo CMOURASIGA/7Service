@@ -61,8 +61,10 @@ describe('Archive probe is disabled unless explicitly configured', () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'test-user' } }, error: null });
     mocks.permission.mockResolvedValue(undefined);
     mocks.run.mockResolvedValue({
-      status: 'TEST_FILE_CONFIRMED',
+      status: 'ARCHIVE_RESPONSE_VERIFIED',
       synthetic: true,
+      folderEchoMatched: true,
+      folderIndependentlyVerified: false,
       paymentCreated: false,
       licenseActivated: false,
       fileId: 'synthetic-file-id-12345',
