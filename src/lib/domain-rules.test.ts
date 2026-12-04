@@ -29,6 +29,14 @@ describe('getSubscriptionEffectiveStatus', () => {
     expect(status).toBe('GRACE_PERIOD');
   });
 
+  it('não antecipa o último dia de carência por diferença de fuso', () => {
+    const subscription = { status: 'ACTIVE' as const, endDate: '2026-08-31', graceDays: 5 };
+    expect(getSubscriptionEffectiveStatus(subscription, new Date('2026-09-05T12:00:00Z')))
+      .toBe('GRACE_PERIOD');
+    expect(getSubscriptionEffectiveStatus(subscription, new Date('2026-09-06T00:00:00Z')))
+      .toBe('BLOCKED');
+  });
+
   it('retorna BLOCKED a partir do 6º dia após o fim', () => {
     const status = getSubscriptionEffectiveStatus(
       { status: 'ACTIVE', endDate: '2026-08-31', graceDays: 5 },
