@@ -89,7 +89,7 @@ const brazilianDateFormatter = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
-function brazilCivilDate(date: Date): string {
+export function brazilCivilDate(date: Date): string {
   const parts = brazilianDateFormatter.formatToParts(date);
   const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? '';
   return `${part('year')}-${part('month')}-${part('day')}`;
