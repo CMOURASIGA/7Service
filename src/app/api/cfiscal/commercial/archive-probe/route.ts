@@ -32,7 +32,8 @@ export async function POST(request: NextRequest) {
     if (!isSameBrowserOrigin(request))
       return NextResponse.json({ error: 'invalid_origin' }, { status: 403, headers: noStore });
 
-    if ((request.headers.get('content-length') ?? '0') !== '0')
+    const rawBody = await request.text();
+    if (rawBody.length !== 0)
       return NextResponse.json({ error: 'empty_body_required' }, { status: 400, headers: noStore });
 
     const endpoint = process.env.CFISCAL_GOOGLE_ARCHIVE_URL;
