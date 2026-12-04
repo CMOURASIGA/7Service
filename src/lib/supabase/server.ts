@@ -13,8 +13,7 @@ export async function createClient() {
   const requestHeaders = await headers();
   // Only the trusted application proxy may set x-forwarded-proto.
   const secure =
-    process.env.NODE_ENV === 'production' ||
-    requestHeaders.get('x-forwarded-proto') === 'https';
+    process.env.NODE_ENV === 'production' || requestHeaders.get('x-forwarded-proto') === 'https';
   const env = getPublicEnv();
 
   return createServerClient<Database>(
