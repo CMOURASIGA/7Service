@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Cookies de sessao nao podem ser usados para executar operacoes de outro origin.
-  if (request.headers.has('origin') && !isSameBrowserOrigin(request)) {
+  if (!isSameBrowserOrigin(request)) {
     return NextResponse.json({ error: 'invalid_origin' }, { status: 403, headers });
   }
 
