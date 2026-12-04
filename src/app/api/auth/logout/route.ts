@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { createClient } from '@/lib/supabase/server';
+import { isSameBrowserOrigin } from '@/lib/auth/same-browser-origin';
 import { getCurrentSession } from '@/lib/auth/session';
 import { recordAdminEvent } from '@/lib/audit/record-admin-event';
 
@@ -9,8 +10,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: NextRequest) {
   // A cookie-authenticated logout request must originate from this host.
   // Do not accept requests from other origins.
-  const origin = request.headers.get('origin');
-  if (!origin || origin !== request.nextUrl.origin) {
+  if (!isSameBrowserOrigin(request)) {
     return NextResponse.json({ error: 'Origem inválida' }, { status: 403 });
   }
 
