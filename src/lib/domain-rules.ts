@@ -37,9 +37,9 @@ export function getSubscriptionEffectiveStatus(
   }
 
   const today = dateOnly(referenceDate);
-  const end = new Date(subscription.endDate);
+  const end = new Date(`${subscription.endDate}T00:00:00.000Z`);
   const graceEnd = new Date(end);
-  graceEnd.setDate(graceEnd.getDate() + subscription.graceDays);
+  graceEnd.setUTCDate(graceEnd.getUTCDate() + subscription.graceDays);
 
   if (today <= end) {
     return 'ACTIVE';
@@ -82,5 +82,5 @@ export function canGrantAccess(usage: LicenseUsage): boolean {
 }
 
 function dateOnly(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
