@@ -16,11 +16,16 @@ export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const env = getPublicEnv();
+  const secure =
+    process.env.NODE_ENV === 'production' ||
+    request.nextUrl.protocol === 'https:' ||
+    request.headers.get('x-forwarded-proto') === 'https';
 
   const supabase = createServerClient(
     env.NEXT_PUBLIC_SUPABASE_URL,
     env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     {
+      cookieOptions: { secure },
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -31,7 +36,7 @@ export async function updateSession(request: NextRequest) {
           }
           response = NextResponse.next({ request });
           for (const { name, value, options } of cookiesToSet) {
-            response.cookies.set(name, value, options);
+            response.cookies.set(name, value, { ...options, secure });
           }
         },
       },
