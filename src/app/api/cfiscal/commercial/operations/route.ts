@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { parseCfiscalOperation } from '@/lib/cfiscal/commercial-operation';
 import { resolveCfiscalAccess } from '@/lib/cfiscal/entitlement-server';
+import { isSameBrowserOrigin } from '@/lib/auth/same-browser-origin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,8 +25,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Cookies de sessao nao podem ser usados para executar operacoes de outro origin.
-  const origin = request.headers.get('origin');
-  if (origin && origin !== request.nextUrl.origin) {
+  if (request.headers.has('origin') && !isSameBrowserOrigin(request)) {
     return NextResponse.json({ error: 'invalid_origin' }, { status: 403, headers });
   }
 
