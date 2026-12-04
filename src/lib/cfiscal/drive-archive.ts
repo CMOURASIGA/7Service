@@ -8,6 +8,7 @@ export type CfiscalTermsReceipt = {
   contractAccepted: true;
   risksAcknowledged: true;
   acceptedAt: string;
+  syntheticProbe?: true;
 };
 
 export type ArchiveEnvelope = {
