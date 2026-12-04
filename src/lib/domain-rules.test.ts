@@ -29,13 +29,23 @@ describe('getSubscriptionEffectiveStatus', () => {
     expect(status).toBe('GRACE_PERIOD');
   });
 
-  it('não antecipa o último dia de carência por diferença de fuso', () => {
+  it('mantém a carência até 23:59:59.999 do último dia em Brasília', () => {
     const subscription = { status: 'ACTIVE' as const, endDate: '2026-08-31', graceDays: 5 };
-    expect(getSubscriptionEffectiveStatus(subscription, new Date('2026-09-05T12:00:00Z'))).toBe(
+    expect(getSubscriptionEffectiveStatus(subscription, new Date('2026-09-06T02:59:59.999Z'))).toBe(
       'GRACE_PERIOD',
     );
-    expect(getSubscriptionEffectiveStatus(subscription, new Date('2026-09-06T00:00:00Z'))).toBe(
+    expect(getSubscriptionEffectiveStatus(subscription, new Date('2026-09-06T03:00:00.000Z'))).toBe(
       'BLOCKED',
+    );
+  });
+
+  it('considera o dia civil de Brasília também na data de fim da assinatura', () => {
+    const subscription = { status: 'ACTIVE' as const, endDate: '2026-08-31', graceDays: 5 };
+    expect(getSubscriptionEffectiveStatus(subscription, new Date('2026-09-01T02:59:59.999Z'))).toBe(
+      'ACTIVE',
+    );
+    expect(getSubscriptionEffectiveStatus(subscription, new Date('2026-09-01T03:00:00.000Z'))).toBe(
+      'GRACE_PERIOD',
     );
   });
 
