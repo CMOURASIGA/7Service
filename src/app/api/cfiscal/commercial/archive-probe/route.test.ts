@@ -1,0 +1,81 @@
+import { NextRequest } from 'next/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  getUser: vi.fn(),
+  permission: vi.fn(),
+  run: vi.fn(),
+}));
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser } })),
+}));
+vi.mock('@/lib/auth/session', () => ({ requirePermission: mocks.permission }));
+vi.mock('@/lib/cfiscal/archive-probe', () => ({ runCfiscalArchiveProbe: mocks.run }));
+import { POST } from './route';
+
+function request(input = '') {
+  return new NextRequest('https://localhost:3000/api/cfiscal/commercial/archive-probe', {
+    method: 'POST',
+    headers: { origin: 'https://localhost:3000', host: 'localhost:3000' },
+    ...(input ? { body: input } : {}),
+  });
+}
+
+describe('Archive probe is disabled unless explicitly configured', () => {
+  beforeEach(() => {
+    vi.unstubAllEnvs();
+    mocks.getUser.mockReset();
+    mocks.permission.mockReset();
+    mocks.run.mockReset();
+  });
+
+  it('denies production and disabled preview without accessing providers', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    expect((await POST(request())).status).toBe(404);
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    expect((await POST(request())).status).toBe(503);
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+
+  it('denies unauthenticated operator even with probe flag enabled', async () => {
+    vi.stubEnv('CFISCAL_ARCHIVE_PROBE_ENABLED', 'true');
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    expect((await POST(request())).status).toBe(401);
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+
+  it('requires empty request and all isolated settings', async () => {
+    vi.stubEnv('CFISCAL_ARCHIVE_PROBE_ENABLED', 'true');
+    mocks.getUser.mockResolvedValue({ data: { user: { id: 'test-user' } }, error: null });
+    mocks.permission.mockResolvedValue(undefined);
+    expect((await POST(request('unexpected'))).status).toBe(400);
+    expect((await POST(request())).status).toBe(503);
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+
+  it('never creates payment or activates license and does not leak configuration', async () => {
+    vi.stubEnv('CFISCAL_ARCHIVE_PROBE_ENABLED', 'true');
+    vi.stubEnv('CFISCAL_GOOGLE_ARCHIVE_URL', 'https://script.google.com/macros/s/test/exec');
+    vi.stubEnv('CFISCAL_GOOGLE_ARCHIVE_SECRET', 'super-secret-very-long-value');
+    vi.stubEnv('CFISCAL_ARCHIVE_TEST_FOLDER_ID', '1oaLhlv8no0dmYs021GXiWsRzJdeEp5O6');
+    mocks.getUser.mockResolvedValue({ data: { user: { id: 'test-user' } }, error: null });
+    mocks.permission.mockResolvedValue(undefined);
+    mocks.run.mockResolvedValue({
+      status: 'TEST_FILE_CONFIRMED',
+      synthetic: true,
+      paymentCreated: false,
+      licenseActivated: false,
+      fileId: 'synthetic-file-id-12345',
+      receiptSha256: 'a'.repeat(64),
+    });
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    const result = await response.json();
+    expect(result.paymentCreated).toBe(false);
+    expect(result.licenseActivated).toBe(false);
+    expect(JSON.stringify(result)).not.toContain('super-secret');
+    expect(mocks.run).toHaveBeenCalledTimes(1);
+    expect(mocks.permission).toHaveBeenCalledWith('clients.view');
+  });
+});
