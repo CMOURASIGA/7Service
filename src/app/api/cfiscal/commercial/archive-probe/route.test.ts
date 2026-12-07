@@ -24,6 +24,15 @@ function request(input = '') {
 describe('Archive probe is disabled unless explicitly configured', () => {
   beforeEach(() => {
     vi.unstubAllEnvs();
+    // Never depend on real Vercel preview env during prebuild tests.
+    // Prevent configured or secret-bearing environments from affecting mock assertions.
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('APP_ENV', 'homologation');
+    vi.stubEnv('NEXT_PUBLIC_APP_ENV', 'homologation');
+    vi.stubEnv('CFISCAL_ARCHIVE_PROBE_ENABLED', 'false');
+    vi.stubEnv('CFISCAL_ARCHIVE_TEST_URL', '');
+    vi.stubEnv('CFISCAL_ARCHIVE_TEST_SECRET', '');
+    vi.stubEnv('CFISCAL_ARCHIVE_TEST_FOLDER_ID', '');
     mocks.getUser.mockReset();
     mocks.permission.mockReset();
     mocks.run.mockReset();
