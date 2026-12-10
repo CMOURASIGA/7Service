@@ -10,13 +10,20 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser } })),
 }));
 vi.mock('@/lib/auth/session', () => ({ requirePermission: mocks.permission }));
-vi.mock('@/lib/cfiscal/archive-probe', () => ({ runCfiscalArchiveProbe: mocks.run }));
+vi.mock('@/lib/cfiscal/archive-probe', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/cfiscal/archive-probe')>()),
+  runCfiscalArchiveProbe: mocks.run,
+}));
 import { POST } from './route';
 
 function request(input = '') {
   return new NextRequest('https://localhost:3000/api/cfiscal/commercial/archive-probe', {
     method: 'POST',
-    headers: { origin: 'https://localhost:3000', host: 'localhost:3000' },
+    headers: {
+      'Idempotency-Key': '019afed0-0000-7000-8000-000000000001',
+      origin: 'https://localhost:3000',
+      host: 'localhost:3000',
+    },
     ...(input ? { body: input } : {}),
   });
 }

@@ -14,6 +14,7 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 
 function env() {
   const props = new Map([
+    ['R4_VALID_UNTIL_UTC', new Date(Date.now() + 1800000).toISOString()],
     ['CFISCAL_ARCHIVE_TEST_ENABLED', 'true'],
     ['CFISCAL_ARCHIVE_TEST_FOLDER_ID', folderId],
     ['CFISCAL_ARCHIVE_TEST_SECRET', secret],
@@ -48,6 +49,7 @@ function env() {
   const lock = { waitLock: () => {}, releaseLock: () => {} };
   const context = {
     Utilities: {
+      getUuid: randomUUID,
       Charset: { UTF_8: 'utf-8' },
       DigestAlgorithm: { SHA_256: 'sha256' },
       computeDigest: (_type, input) => Array.from(createHash('sha256').update(input).digest()),
@@ -209,4 +211,38 @@ test('AC-013: malformed requests cannot write anything', () => {
   const invalid = fake.context.doPost({ postData: { contents: '{bad json' } });
   assert.equal(JSON.parse(invalid.body).ok, false);
   assert.equal(fake.files.size, 0);
+});
+
+function wire(envelope, action) {
+  const request = { ...envelope.payload, action };
+  return {
+    request,
+    signature: createHmac('sha256', secret).update(JSON.stringify(request)).digest('hex'),
+  };
+}
+test('R4 reconciles missing confirmation and index failure without a second file', () => {
+  const f = env(),
+    op = envelope();
+  assert.equal(f.invoke(wire(op, 'lookup')).state, 'absent');
+  assert.equal(f.files.size, 0);
+  const set = f.props.set.bind(f.props);
+  f.props.set = () => {
+    throw new Error('simulated index failure');
+  };
+  assert.equal(f.invoke(wire(op, 'archive')).ok, false);
+  assert.equal(f.files.size, 1);
+  f.props.set = set;
+  const recovered = f.invoke(wire(op, 'lookup'));
+  assert.equal(recovered.ok, true);
+  assert.equal(f.invoke(wire(op, 'archive')).fileId, recovered.fileId);
+  assert.equal(f.files.size, 1);
+  const file = [...f.files.values()][0].file;
+  file.getBlob = () => ({ getDataAsString: () => 'tamper' });
+  assert.equal(f.invoke(wire(op, 'lookup')).state, 'conflict');
+});
+test('R4 rejects after closing window even with valid signature', () => {
+  const f = env();
+  f.props.delete('R4_VALID_UNTIL_UTC');
+  assert.equal(f.invoke(wire(envelope(), 'archive')).ok, false);
+  assert.equal(f.files.size, 0);
 });

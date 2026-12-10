@@ -16,6 +16,7 @@ export type ArchiveEnvelope = {
   receipt: CfiscalTermsReceipt;
   receiptSha256: string;
   expectedFolderId?: string;
+  action?: 'archive' | 'lookup';
 };
 
 /**
@@ -46,6 +47,7 @@ export function checkCfiscalArchiveReadiness(input: {
     endpoint.protocol !== 'https:' ||
     endpoint.hostname !== 'script.google.com' ||
     !/^\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(endpoint.pathname) ||
+    endpoint.port ||
     endpoint.search ||
     endpoint.hash ||
     endpoint.username ||
@@ -145,4 +147,65 @@ export function isValidArchiveSignature(
   const actual = Buffer.from(signature, 'hex');
   const expected = Buffer.from(signCfiscalArchivePayload(payload, secret), 'hex');
   return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+export type ProbeAction = 'archive' | 'lookup';
+
+export async function exchangeProbe(input: {
+  endpoint: string;
+  secret: string;
+  expectedFolderId: string;
+  receipt: CfiscalTermsReceipt;
+  action: ProbeAction;
+  operationId: string;
+  transport: (url: string, envelope: string, id: string) => Promise<unknown>;
+}) {
+  const ready = checkCfiscalArchiveReadiness(input);
+  if (!ready.ready) throw new Error(ready.reason);
+  const receiptSha256 = getCfiscalReceiptHash(input.receipt);
+  const payload: ArchiveEnvelope = {
+    action: input.action,
+    timestamp: new Date().toISOString(),
+    receipt: input.receipt,
+    receiptSha256,
+    expectedFolderId: input.expectedFolderId,
+  };
+  // A v2/v3 receiver will reject this shape before accessing Drive.
+  const wire = JSON.stringify({
+    request: payload,
+    signature: signCfiscalArchivePayload(payload, input.secret),
+  });
+  const pending = {
+    status: 'ARCHIVE_UNCONFIRMED' as const,
+    operationId: input.operationId,
+    receiptSha256,
+  };
+  try {
+    const reply = await input.transport(input.endpoint, wire, input.operationId);
+    if (!reply || typeof reply !== 'object') return pending;
+    const r = reply as Record<string, unknown>;
+    if (
+      r.orderId !== input.receipt.orderId ||
+      r.folderId !== input.expectedFolderId ||
+      r.receiptSha256 !== receiptSha256
+    )
+      return pending;
+    if (r.ok === false && r.state === 'conflict')
+      return { ...pending, status: 'ARCHIVE_CONFLICT' as const };
+    if (r.ok === false && r.state === 'absent' && input.action === 'lookup')
+      return { ...pending, status: 'ARCHIVE_NOT_FOUND' as const };
+    const { fileId } = verifyCfiscalArchiveResponse(r, receiptSha256, input.expectedFolderId);
+    return {
+      ...pending,
+      status: 'ARCHIVE_RESPONSE_VERIFIED' as const,
+      fileId,
+      synthetic: true,
+      folderEchoMatched: true,
+      folderIndependentlyVerified: false,
+      paymentCreated: false,
+      licenseActivated: false,
+    };
+  } catch {
+    return pending;
+  }
 }

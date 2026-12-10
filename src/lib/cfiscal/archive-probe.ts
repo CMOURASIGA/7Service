@@ -1,52 +1,42 @@
-import { createHash, randomUUID } from 'node:crypto';
-import {
-  getCfiscalReceiptHash,
-  uploadCfiscalTermsReceipt,
-  type CfiscalTermsReceipt,
-} from './drive-archive';
+import { createHash } from 'node:crypto';
+import { exchangeProbe, type ProbeAction, type CfiscalTermsReceipt } from './drive-archive';
+import { sendProbe } from './probe-transport';
 
-/** One synthetic Drive probe. No payment, order, terms acceptance, or
- * entitlement is ever written to the Access database.
- * The Apps Script must confirm the exact isolated test folder.
- */
+export const operationPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+function syntheticUuid(operation: string, owner: string, field: string) {
+  const bytes = createHash('sha256')
+    .update(JSON.stringify(['cfiscal-probe-r4', operation, owner, field]))
+    .digest();
+  bytes[6] = (bytes[6] & 15) | 128;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const h = bytes.toString('hex', 0, 16);
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
+}
 export async function runCfiscalArchiveProbe(input: {
   endpoint: string;
   secret: string;
   expectedFolderId: string;
-  fetchFn?: typeof fetch;
-  now?: Date;
+  operationId: string;
+  owner: string;
+  action: ProbeAction;
+  transport?: typeof sendProbe;
 }) {
-  const now = input.now ?? new Date();
-  if (!Number.isFinite(now.getTime())) throw new Error('archive_probe_invalid_date');
+  if (!operationPattern.test(input.operationId)) throw Error('invalid_operation_id');
+  const field = (name: string) => syntheticUuid(input.operationId, input.owner, name);
   const receipt: CfiscalTermsReceipt = {
-    orderId: randomUUID(),
-    identityId: randomUUID(),
-    termsVersionId: randomUUID(),
+    orderId: field('order'),
+    identityId: field('identity'),
+    termsVersionId: field('terms'),
     termsSha256: createHash('sha256')
       .update('CFISCAL_ARCHIVE_PROBE_ONLY_NO_CONTRACT')
       .digest('hex'),
     contractAccepted: true,
     risksAcknowledged: true,
-    acceptedAt: now.toISOString(),
+    acceptedAt: new Date(
+      parseInt(input.operationId.replaceAll('-', '').slice(0, 12), 16),
+    ).toISOString(),
     syntheticProbe: true,
   };
-  const receiptSha256 = getCfiscalReceiptHash(receipt);
-  const result = await uploadCfiscalTermsReceipt({
-    receipt,
-    expectedHash: receiptSha256,
-    endpoint: input.endpoint,
-    secret: input.secret,
-    expectedFolderId: input.expectedFolderId,
-    fetchFn: input.fetchFn,
-  });
-  return {
-    status: 'ARCHIVE_RESPONSE_VERIFIED' as const,
-    fileId: result.fileId,
-    receiptSha256,
-    synthetic: true as const,
-    folderEchoMatched: true as const,
-    folderIndependentlyVerified: false as const,
-    paymentCreated: false as const,
-    licenseActivated: false as const,
-  };
+  return exchangeProbe({ ...input, receipt, transport: input.transport ?? sendProbe });
 }

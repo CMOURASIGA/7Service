@@ -116,52 +116,49 @@ function cfiscalTestWrite_(payload, folder, cache) {
   // LockService serializes parallel calls before checking idempotency.
   var key = 'cfiscal-probe-' + cfiscalTestHash_(receipt.orderId).slice(0, 40);
   var stored = cache.getProperty(key);
-  if (stored) {
-    var saved = JSON.parse(stored);
-    if (saved.receiptSha256 !== payload.receiptSha256)
-      throw new Error('order_id_reused_with_different_hash');
-    var existing = DriveApp.getFileById(saved.fileId);
-    if (!existing || !cfiscalTestFileInFolder_(existing, folder.getId()))
-      throw new Error('existing_file_not_in_test_folder');
-    return {
-      ok: true,
-      fileId: existing.getId(),
-      receiptSha256: saved.receiptSha256,
-      folderId: folder.getId(),
-    };
-  }
-
-  var filename = 'CFISCAL_PROBE_NO_PAYMENT_' + receipt.orderId + '.json';
-  // Avoid a second file if an earlier write succeeded but property persist failed.
-  var found = folder.getFilesByName(filename);
-  var file = null;
-  if (found.hasNext()) {
-    file = found.next();
-    var content = JSON.parse(file.getBlob().getDataAsString('UTF-8'));
-    if (
-      !content ||
-      content.syntheticProbe !== true ||
-      cfiscalTestHash_(JSON.stringify(content)) !== payload.receiptSha256
-    )
-      throw new Error('existing_file_hash_mismatch');
-  } else {
-    file = folder.createFile(filename, JSON.stringify(receipt), MimeType.PLAIN_TEXT);
-  }
-  if (!cfiscalTestFileInFolder_(file, folder.getId())) throw new Error('file_not_in_test_folder');
-
-  cache.setProperty(
-    key,
-    JSON.stringify({
-      fileId: file.getId(),
-      receiptSha256: payload.receiptSha256,
-    }),
-  );
-  return {
-    ok: true,
-    fileId: file.getId(),
+  var name = 'CFISCAL_PROBE_NO_PAYMENT_' + receipt.orderId + '.json';
+  var result = {
+    ok: false,
+    orderId: receipt.orderId,
     receiptSha256: payload.receiptSha256,
     folderId: folder.getId(),
   };
+  var found = folder.getFilesByName(name);
+  var file = found.hasNext() ? found.next() : null;
+  if (found.hasNext()) throw new Error('duplicate_files');
+  if (stored) {
+    var saved = JSON.parse(stored);
+    if (saved.receiptSha256 !== payload.receiptSha256) {
+      result.state = 'conflict';
+      return result;
+    }
+    if (!file || file.getId() !== saved.fileId) throw new Error('index_mismatch');
+  }
+  if (file) {
+    if (!cfiscalTestFileInFolder_(file, folder.getId())) throw new Error('parent_mismatch');
+    if (cfiscalTestHash_(file.getBlob().getDataAsString('UTF-8')) !== payload.receiptSha256) {
+      result.state = 'conflict';
+      return result;
+    }
+  } else if (payload.action === 'lookup') {
+    result.state = 'absent';
+    return result;
+  } else {
+    file = folder.createFile(name, JSON.stringify(receipt), MimeType.PLAIN_TEXT);
+    if (
+      !cfiscalTestFileInFolder_(file, folder.getId()) ||
+      cfiscalTestHash_(file.getBlob().getDataAsString('UTF-8')) !== payload.receiptSha256
+    )
+      throw new Error('write_unconfirmed');
+  }
+  if (!stored)
+    cache.setProperty(
+      key,
+      JSON.stringify({ fileId: file.getId(), receiptSha256: payload.receiptSha256 }),
+    );
+  result.ok = true;
+  result.fileId = file.getId();
+  return result;
 }
 
 function cfiscalTestFileInFolder_(file, expectedFolderId) {
@@ -175,6 +172,7 @@ function cfiscalTestFileInFolder_(file, expectedFolderId) {
 function doPost(e) {
   var lock = LockService.getScriptLock();
   var locked = false;
+  var correlationId = Utilities.getUuid();
   try {
     if (
       !e ||
@@ -190,19 +188,52 @@ function doPost(e) {
       folderId: config.getProperty('CFISCAL_ARCHIVE_TEST_FOLDER_ID'),
       secret: config.getProperty('CFISCAL_ARCHIVE_TEST_SECRET'),
     };
-    var payload = cfiscalTestValidate_(body, settings, Date.now());
+    if (settings.folderId !== '1oaLhlv8no0dmYs021GXiWsRzJdeEp5O6')
+      throw new Error('folder_mismatch');
+    var remaining = Date.parse(config.getProperty('R4_VALID_UNTIL_UTC') || '') - Date.now();
+    if (!(remaining > 0 && remaining <= 3600000)) throw new Error('window_closed');
+    var input = body.request ? { payload: body.request, signature: body.signature } : body;
+    var payload = cfiscalTestValidate_(input, settings, Date.now());
+    if (
+      body.request
+        ? ['archive', 'lookup'].indexOf(payload.action) < 0
+        : payload.action !== undefined
+    )
+      throw new Error('invalid_action');
     lock.waitLock(10000);
     locked = true;
+    if (
+      config.getProperty('CFISCAL_ARCHIVE_TEST_ENABLED') !== 'true' ||
+      Date.now() >= Date.parse(config.getProperty('R4_VALID_UNTIL_UTC') || '1970-01-01')
+    )
+      throw new Error('window_closed');
     var folder = DriveApp.getFolderById(settings.folderId);
     var stored = cfiscalTestWrite_(payload, folder, config);
+    stored.correlationId = correlationId;
     return cfiscalTestJson_(stored);
   } catch (error) {
     // Do not reveal HMAC, folder IDs, documents, or request data.
+    var reasons = [
+      'invalid_signature',
+      'stale_timestamp',
+      'folder_mismatch',
+      'window_closed',
+      'disabled',
+      'duplicate_files',
+      'index_mismatch',
+      'write_unconfirmed',
+    ];
     console.error(
-      'CFiscal synthetic archive rejected: ' +
-        (error && error.message ? String(error.message).slice(0, 80) : 'unknown'),
+      JSON.stringify({
+        correlationId: correlationId,
+        code: error && reasons.indexOf(error.message) >= 0 ? error.message : 'rejected',
+      }),
     );
-    return cfiscalTestJson_({ ok: false, error: 'archive_probe_rejected' });
+    return cfiscalTestJson_({
+      ok: false,
+      error: 'archive_probe_rejected',
+      correlationId: correlationId,
+    });
   } finally {
     if (locked) lock.releaseLock();
   }

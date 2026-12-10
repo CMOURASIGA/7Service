@@ -3,9 +3,10 @@ import { createClient } from '@/lib/supabase/server';
 import { requirePermission } from '@/lib/auth/session';
 import { isAppError } from '@/lib/errors';
 import { isSameBrowserOrigin } from '@/lib/auth/same-browser-origin';
-import { runCfiscalArchiveProbe } from '@/lib/cfiscal/archive-probe';
+import { operationPattern, runCfiscalArchiveProbe } from '@/lib/cfiscal/archive-probe';
 
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
 const noStore = { 'Cache-Control': 'no-store', Pragma: 'no-cache' };
 
@@ -51,8 +52,28 @@ export async function POST(request: NextRequest) {
         { status: 503, headers: noStore },
       );
 
-    const result = await runCfiscalArchiveProbe({ endpoint, secret, expectedFolderId });
-    return NextResponse.json(result, { status: 200, headers: noStore });
+    const operationId = request.headers.get('Idempotency-Key') ?? '';
+    const action = request.headers.get('X-Archive-Action') ?? 'archive';
+    if (!operationPattern.test(operationId) || (action !== 'archive' && action !== 'lookup'))
+      return NextResponse.json(
+        { error: 'invalid_probe_operation' },
+        { status: 400, headers: noStore },
+      );
+    const result = await runCfiscalArchiveProbe({
+      endpoint,
+      secret,
+      expectedFolderId,
+      operationId,
+      owner: data.user.id,
+      action,
+    });
+    const codes = {
+      ARCHIVE_RESPONSE_VERIFIED: 200,
+      ARCHIVE_UNCONFIRMED: 202,
+      ARCHIVE_CONFLICT: 409,
+      ARCHIVE_NOT_FOUND: 404,
+    };
+    return NextResponse.json(result, { status: codes[result.status], headers: noStore });
   } catch (error) {
     if (isAppError(error) && (error.code === 'FORBIDDEN' || error.code === 'UNAUTHENTICATED'))
       return NextResponse.json({ error: 'forbidden' }, { status: 403, headers: noStore });
