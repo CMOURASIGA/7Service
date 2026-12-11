@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS cfiscal_avulsa_lab.customer_accounts(
  password_hash char(64) NOT NULL CHECK(length(password_hash)=64),
  role text NOT NULL DEFAULT 'customer' CHECK(role='customer'),
  created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS cfiscal_avulsa_lab.access_customer_links(
+  auth_user_id text PRIMARY KEY,
+  customer_id text NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS cfiscal_avulsa_lab.audit(
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,event text NOT NULL,customer_id text,
  order_id text,reference text,created_at timestamptz NOT NULL DEFAULT now());
