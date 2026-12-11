@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { createInterface } from 'node:readline';
+import { randomUUID } from 'node:crypto';
 import {
   createCfiscalLabWeb,
   createDefaultCfiscalLabIdentity,
@@ -43,36 +44,71 @@ console.log(
 console.log(
   'Cálculo exige checkout oficial fixado em CFISCAL_RTC_REGULAR_CHECKOUT/CFISCAL_RTC_SIMPLES_CHECKOUT e motor HTTP local ativo; sem isso retorna engine_unavailable.',
 );
-console.log(
-  'Nenhuma rota web confirma pagamentos. Para aprovação SINTÉTICA no terminal: confirmar <ID-DO-PEDIDO>',
-);
+console.log('Operador LOCAL: pedido EMAIL.invalid CNPJ | confirmar ID | convidar ID | caixa EMAIL.invalid');
+console.log('Nenhum comando libera pagamentos reais nem envia e-mail externo.');
 const terminal = createInterface({ input: process.stdin, output: process.stdout });
 terminal.on('line', async (line) => {
-  const [verb, orderId] = line.trim().split(/\s+/);
-  if (verb !== 'confirmar' || !orderId) {
-    console.log('Comando permitido: confirmar <ID-DO-PEDIDO>');
-    return;
-  }
+  const [verb, value, other] = line.trim().split(/\\s+/);
   try {
-    const q = await pool.query(
-      'SELECT id,txid,amount_cents,state FROM cfiscal_avulsa_lab.orders WHERE id=$1',
-      [orderId],
-    );
-    const o = q.rows[0];
-    if (!o || !o.txid || o.state !== 'pending') throw Error('pedido_sintetico_nao_pendente');
-    const creditId = 'sandbox-confirm-' + o.id;
-    bankApproved.add(creditId);
-    await app.service.settle({
-      orderId: o.id,
-      creditId,
-      txid: o.txid,
-      amountCents: o.amount_cents,
-      source: 'psp_sandbox',
-      creditedAt: new Date().toISOString(),
-    });
-    console.log('Confirmado SOMENTE no banco descartável:', o.id);
+    if (verb === 'pedido') {
+      const email = String(value ?? '').trim().toLowerCase();
+      const cnpj = String(other ?? '').replace(/\\D/g, '');
+      if (!/^[^\\s@]+@[^\\s@]+\\.invalid$/.test(email) || !/^\\d{14}$/.test(cnpj))
+        throw Error('somente_email_sintetico_e_cnpj_14_digitos');
+      const old = await pool.query(
+        'SELECT id FROM cfiscal_avulsa_lab.orders WHERE email=$1 AND cnpj=$2 ORDER BY created_at DESC LIMIT 1',
+        [email, cnpj],
+      );
+      if (old.rows.length) {
+        console.log('Pedido local já existente:', old.rows[0].id); return;
+      }
+      const id = randomUUID(), customerId = 'customer-lab-' + randomUUID();
+      await pool.query(
+        'INSERT INTO cfiscal_avulsa_lab.orders(id,customer_id,email,cnpj,txid) VALUES($1,$2,$3,$4,$5)',
+        [id, customerId, email, cnpj, 'lab-' + id],
+      );
+      console.log('Pedido R$15 SINTÉTICO pendente:', id);
+      return;
+    }
+    if (verb === 'confirmar') {
+      const q = await pool.query(
+        'SELECT id,txid,amount_cents,state FROM cfiscal_avulsa_lab.orders WHERE id=$1', [value],
+      );
+      const o = q.rows[0];
+      if (!o || !o.txid || o.state !== 'pending') throw Error('pedido_sintetico_nao_pendente');
+      const creditId = 'sandbox-confirm-' + o.id;
+      bankApproved.add(creditId);
+      await app.service.settle({
+        orderId: o.id, creditId, txid: o.txid, amountCents: o.amount_cents,
+        source: 'psp_sandbox', creditedAt: new Date().toISOString(),
+      });
+      console.log('Crédito sintético confirmado apenas no laboratório:', o.id);
+      return;
+    }
+    if (verb === 'convidar') {
+      const q = await pool.query(
+        "SELECT id,customer_id,email,cnpj FROM cfiscal_avulsa_lab.orders WHERE id=$1 AND state='paid'",
+        [value],
+      );
+      if (!q.rows.length) throw Error('pedido_ainda_sem_credito_confirmado');
+      const o = q.rows[0];
+      const outcome = await app.provisioning.issue({
+        customerId: o.customer_id, email: o.email, cnpj: o.cnpj,
+      });
+      console.log('Convite em caixa LOCAL:', outcome.next, o.email);
+      return;
+    }
+    if (verb === 'caixa') {
+      const email = String(value ?? '').trim().toLowerCase();
+      if (!email.endsWith('.invalid')) throw Error('caixa_somente_emails_sinteticos');
+      const msgs = mailbox.filter((m) => m.email === email);
+      for (const m of msgs) console.log('Convite local:', m.token, 'Expira:', m.expiresAt);
+      if (!msgs.length) console.log('Caixa local vazia.');
+      return;
+    }
+    console.log('Comandos: pedido EMAIL.invalid CNPJ | confirmar ID | convidar ID | caixa EMAIL.invalid');
   } catch (e) {
-    console.error('Confirmação recusada:', e.message);
+    console.error('Comando local recusado:', e.message);
   }
 });
 for (const name of ['SIGINT', 'SIGTERM'])
