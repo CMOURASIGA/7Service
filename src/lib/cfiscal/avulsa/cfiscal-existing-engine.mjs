@@ -64,7 +64,7 @@ export const APPROVED_SAMPLES = Object.freeze({
 });
 const normalize = (value) => String(value ?? '').replace(/\D/g, '');
 const numericCents = (value) => {
-  const match = /^(0|[1-9]\\d{0,15})(?:\\.(\\d{1,24}))?$/.exec(String(value ?? ''));
+  const match = /^(0|[1-9]\d{0,15})(?:\.(\d{1,24}))?$/.exec(String(value ?? ''));
   if (!match) return null;
   const fraction = match[2] ?? '';
   // BigDecimal do RTC pode serializar centavos como 42.2400000.
