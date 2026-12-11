@@ -1,0 +1,25 @@
+name: CFiscal Access request scoped test
+on:
+  push:
+    branches:
+      - feat/cfiscal-consulta-avulsa-isolada-20261211
+    paths:
+      - src/app/api/cfiscal/avulsa/session/**
+      - src/lib/auth/cfiscal-operational-provider.ts
+      - src/lib/auth/cfiscal-operational-provider.test.ts
+      - .github/workflows/cfiscal-access-request-test.yml
+permissions:
+  contents: read
+jobs:
+  scoped:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Only Access request integration and original client contract
+        run: npx vitest run src/app/api/cfiscal/avulsa/session/route.test.ts src/lib/auth/cfiscal-operational-provider.test.ts
