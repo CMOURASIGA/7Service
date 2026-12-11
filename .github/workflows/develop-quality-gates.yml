@@ -78,3 +78,14 @@ jobs:
           grep -Eq '^# skipped 0$' /tmp/cfiscal-avulsa-e2e.tap
       - name: Fluxo do usuário por CLI com duas identidades
         run: node scripts/cfiscal-avulsa-postgres-local.mjs
+      - name: Jornada web HTTP com duas contas e PostgreSQL (zero SKIP)
+        run: |
+          set -o pipefail
+          npm run test:cfiscal-avulsa-web | tee /tmp/cfiscal-web.tap
+          grep -Eq '^# tests [1-9][0-9]*
+ /tmp/cfiscal-web.tap
+          grep -Eq '^# fail 0
+ /tmp/cfiscal-web.tap
+          grep -Eq '^# skipped 0
+ /tmp/cfiscal-web.tap
+
