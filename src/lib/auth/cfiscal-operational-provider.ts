@@ -80,19 +80,15 @@ export async function createCfiscalOperationalAccessProvider() {
     async createInvitedUser({ email, password }: { email: string; password: string }) {
       if (!syntheticEmail(email) || typeof password !== 'string' || password.length < 12)
         return { data: { user: null }, error: { message: 'lab_only' } };
-      // Public, unprivileged signup. NOT admin.createUser() and no copied password.
-      // A local Auth service must explicitly confirm the synthetic email through
-      // its local-only confirmation/mailbox flow. Otherwise fail closed.
-      const result = await client.auth.signUp({
-        email: email.trim().toLowerCase(),
-        password,
-      });
-      if (result.error || !result.data.user?.email_confirmed_at)
-        return {
-          data: { user: null },
-          error: { message: 'access_local_email_confirmation_required' },
-        };
-      return { data: { user: result.data.user }, error: null };
+      // The ORIGINAL Access invitation is /aceitar-convite:
+      // verifyOtp/exchangeCodeForSession -> updateUser(password) -> /api/auth/activate.
+      // Do not substitute it with public signUp or admin.createUser:
+      // local Auth + local activation schema are prerequisites for this action.
+      void password;
+      return {
+        data: { user: null },
+        error: { message: 'access_original_invitation_activation_service_required' },
+      };
     },
   };
 }
