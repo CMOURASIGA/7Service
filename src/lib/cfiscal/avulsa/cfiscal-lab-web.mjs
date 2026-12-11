@@ -41,9 +41,11 @@ export async function createCfiscalLabWeb({
   // Somente dados fictícios injetados pelo launcher no processo local.
   let localDemoInvitation = null;
   const setDemoInvitation = (invitation) => {
-    if (invitation?.email !== 'novo@example.invalid' ||
-        invitation?.cnpj !== '00000000000191' ||
-        !/^[a-f0-9]{64}$/.test(invitation.token ?? ''))
+    if (
+      invitation?.email !== 'novo@example.invalid' ||
+      invitation?.cnpj !== '00000000000191' ||
+      !/^[a-f0-9]{64}$/.test(invitation.token ?? '')
+    )
       throw Error('demo_invite_must_be_synthetic');
     localDemoInvitation = invitation;
   };
@@ -51,9 +53,14 @@ export async function createCfiscalLabWeb({
     if (!localDemoInvitation) return html;
     return html
       .replace('id="email" placeholder=', 'id="email" value="novo@example.invalid" placeholder=')
-      .replace('id="inviteToken" placeholder=', 'id="inviteToken" value="' + localDemoInvitation.token + '" placeholder=')
-      .replace('Entre com uma das contas locais de teste.',
-        'CFISCAL DEMONSTRACAO SINTETICA: crédito fictício de R$ 15 conciliado e convite local preparado. Defina sua senha no campo "Crie sua senha", clique em criar conta, depois informe essa senha no campo de login e entre. Motor fiscal oficial indisponível neste modo.');
+      .replace(
+        'id="inviteToken" placeholder=',
+        'id="inviteToken" value="' + localDemoInvitation.token + '" placeholder=',
+      )
+      .replace(
+        'Entre com uma das contas locais de teste.',
+        'CFISCAL DEMONSTRACAO SINTETICA: crédito fictício de R$ 15 conciliado e convite local preparado. Defina sua senha no campo "Crie sua senha", clique em criar conta, depois informe essa senha no campo de login e entre. Motor fiscal oficial indisponível neste modo.',
+      );
   };
   const cookies = new Map(); // laboratory browser sessions only; no admin session accepted.
   const json = (res, status, data, headers = {}) => {
