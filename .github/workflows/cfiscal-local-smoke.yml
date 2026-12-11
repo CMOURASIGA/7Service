@@ -1,0 +1,63 @@
+name: CFiscal local candidate smoke (Windows preflight and disposable PG boot)
+on:
+  push:
+    branches:
+      - feat/cfiscal-consulta-avulsa-isolada-20261211
+    paths:
+      - scripts/cfiscal-windows-local.mjs
+      - iniciar-cfiscal-local.cmd
+      - src/lib/cfiscal/avulsa/cfiscal-lab-web.mjs
+      - .github/workflows/cfiscal-local-smoke.yml
+permissions:
+  contents: read
+jobs:
+  docker-local-smoke:
+    name: Smoke local real with disposable Postgres and synthetic credit
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: only_ci_preload
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Dependencies from pinned lockfile, CI only
+        run: npm ci
+      - name: Ensure image was provided by disposable CI service
+        run: docker image inspect postgres:16 --format '{{.Id}}'
+      - name: Boot candidate, synthetic paid invite, login and unavailable fiscal engine
+        run: node scripts/cfiscal-windows-local.mjs --smoke
+  windows-preflight:
+    name: Windows CMD launcher and prerequisite diagnostics (no installations)
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify cmd launcher and refuse missing Docker locally
+        shell: pwsh
+        run: |
+          $output = & .\iniciar-cfiscal-local.cmd --preflight-only 2>&1
+          $code = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($code -eq 0 -and ($output -match 'CFISCAL_WINDOWS_PREFLIGHT=PASS')) {
+            Write-Host 'CFISCAL_WINDOWS_PREFLIGHT=PASS'
+            exit 0
+          }
+          if ($code -eq 2 -and ($output -match 'CFISCAL_LOCAL_BLOCKED=(docker_engine_not_available|postgres_16_image_not_cached_no_automatic_pull)')) {
+            Write-Host 'CFISCAL_WINDOWS_START_NOT_VERIFIED=runner_missing_local_docker_or_cached_image'
+            exit 0
+          }
+          throw "Windows preflight unexpected result: $code"
