@@ -3,7 +3,7 @@
  * verifyAccessSession e verifyBankCredit devem ser adaptadores confiáveis injetados pelo servidor.
  */
 import { DatabaseSync } from 'node:sqlite';
-import { randomUUID, createHash } from 'node:crypto';
+import { createHash } from 'node:crypto';
 
 const normCnpj = value => {
   const cnpj=String(value??'').replace(/\D/g,'');
@@ -16,7 +16,6 @@ const normEmail = value => {
   return email;
 };
 const check=(yes,message)=>{if(!yes)throw Error(message);};
-const clean=x=>JSON.parse(JSON.stringify(x));
 export class ConsultaAvulsaSqlite {
   constructor({file,verifyAccessSession,verifyBankCredit,clock=()=>Date.now(),outbox}={}){
     check(typeof file==='string'&&file.length>0,'arquivo_local_obrigatorio');
