@@ -35,7 +35,7 @@ export class AccessCustomerLabIdentity {
   }
   // Integração segregada: reidratar somente credenciais scrypt criadas no PostgreSQL de laboratório.
   restoreUser({ customerId, accountId, email, salt, hash }) {
-    assert(customerId && accountId && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email), 'conta_teste_invalida');
+    assert(customerId && accountId && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'conta_teste_invalida');
     const normalized = normEmail(email);
     const saltBytes = Buffer.from(salt, 'hex');
     const hashBytes = Buffer.from(hash, 'hex');
