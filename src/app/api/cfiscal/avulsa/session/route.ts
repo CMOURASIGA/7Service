@@ -6,7 +6,6 @@ import {
   createCfiscalOperationalAccessProvider,
 } from '@/lib/auth/cfiscal-operational-provider';
 // JS bridge from the already approved isolated commercial contract.
-// @ts-expect-error existing .mjs lab contract intentionally has no TypeScript declarations
 import { AccessCustomerContractBridge } from '@/lib/cfiscal/avulsa/access-auth-contract-bridge.mjs';
 
 export const runtime = 'nodejs';
