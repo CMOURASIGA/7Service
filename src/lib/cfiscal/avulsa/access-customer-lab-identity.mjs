@@ -48,6 +48,9 @@ export class AccessCustomerLabIdentity {
     const salt = randomBytes(16);
     return { salt: salt.toString('hex'), hash: scryptSync(password, salt, 32).toString('hex') };
   }
+  hasUser(email) {
+    return this.users.has(normEmail(email));
+  }
   login({ email, password }) {
     const user = this.users.get(normEmail(email));
     assert(user && typeof password === 'string', 'credenciais_invalidas');
