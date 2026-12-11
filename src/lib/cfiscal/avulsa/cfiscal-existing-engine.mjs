@@ -72,7 +72,7 @@ export function samplePayload(sampleId, cnpj, competence) {
   if (
     !sample ||
     normalize(cnpj) !== sample.cnpj ||
-    (competence && competence !== sample.competence)
+    competence !== sample.competence
   ) {
     return {
       status: 'awaiting_fiscal_data',
