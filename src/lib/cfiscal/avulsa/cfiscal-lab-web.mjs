@@ -18,6 +18,7 @@ export async function createCfiscalLabWeb({
   port = 0,
   engineEvaluator = runExistingCfiscalEngine,
   engineCheckouts,
+  accessBridge = null,
 } = {}) {
   if (
     process.env.CFISCAL_AVULSA_WEB_LAB_ENABLED !== 'true' ||
@@ -30,7 +31,7 @@ export async function createCfiscalLabWeb({
   const service = new ConsultaAvulsaPostgres({
     pool,
     localOutbox: mailbox,
-    resolveAccessIdentity: (s) => identity.resolve(s),
+    resolveAccessIdentity: (s) => accessBridge ? accessBridge.resolve(s) : identity.resolve(s),
     verifyIndependentCredit: (r) => bankApproved.has(r.creditId),
   });
   const provisioner = new CfiscalLabProvisioner({ pool, identity, mailbox });
@@ -75,7 +76,7 @@ export async function createCfiscalLabWeb({
       }
       const action = pathname.slice(5);
       if (action === 'signup') {
-        const created = await provisioner.signup({
+        const created = await (accessBridge ?? provisioner).signup({
           email: body.email,
           inviteToken: body.inviteToken,
           password: body.password,
@@ -88,7 +89,7 @@ export async function createCfiscalLabWeb({
         return;
       }
       if (action === 'login') {
-        const login = identity.login({ email: body.email, password: body.password });
+        const login = await (accessBridge ?? identity).login({ email: body.email, password: body.password });
         const sid = randomBytes(32).toString('hex');
         cookies.set(sid, login);
         json(
@@ -105,8 +106,8 @@ export async function createCfiscalLabWeb({
         .find((x) => x.startsWith('cfiscal_lab_session='))
         ?.split('=')[1];
       const session = cookies.get(sessionId);
-      if (!session || !identity.resolve(session)) throw deny('access_unauthorized', 401);
-      const who = identity.resolve(session);
+      const who = session ? await (accessBridge ?? identity).resolve(session) : null;
+      if (!who) throw deny('access_unauthorized', 401);
       const cnpj = normalize(body.cnpj);
       const ownerSession = session;
       const ownOrder = async () => {
@@ -278,6 +279,7 @@ export async function createCfiscalLabWeb({
     server,
     service,
     provisioning: provisioner,
+    accessBridge,
     baseUrl: `http://127.0.0.1:${server.address().port}`,
     close: () => new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve()))),
   };
