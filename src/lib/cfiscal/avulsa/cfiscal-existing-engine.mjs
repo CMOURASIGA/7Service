@@ -225,6 +225,16 @@ export async function runExistingCfiscalEngine({
       reason: 'cbs_ibs_ausentes_para_comparacao',
       motor,
       provenance,
+      diagnostic: {
+        itemState: item.estadoItem,
+        hasTax: Boolean(tax),
+        hasIbscbs: Boolean(tax?.IBSCBS),
+        hasGroup: Boolean(groups),
+        cbsPresent: cbs !== undefined && cbs !== null,
+        ibsPresent: ibs !== undefined && ibs !== null,
+        cbsScale: typeof cbs === 'string' ? (cbs.split('.')[1] ?? '').length : null,
+        ibsScale: typeof ibs === 'string' ? (ibs.split('.')[1] ?? '').length : null,
+      },
     };
   const result = {
     status: contractStub ? 'contract_test_only' : 'calculated',
