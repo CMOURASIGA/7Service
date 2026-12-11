@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
+import { CfiscalSyntheticStatementReconciler, createLabOperator } from '../src/lib/cfiscal/avulsa/cfiscal-synthetic-statement.mjs';
 import {
   createCfiscalLabWeb,
   createDefaultCfiscalLabIdentity,
@@ -24,12 +25,13 @@ const schema = await readFile(
   'utf8',
 );
 await pool.query(schema);
-const bankApproved = new Set(),
-  mailbox = [];
+const mailbox = [];
+const operator = createLabOperator();
+const reconciler = new CfiscalSyntheticStatementReconciler({ pool, operatorSecret: operator.secret });
 const app = await createCfiscalLabWeb({
   pool,
   identity: createDefaultCfiscalLabIdentity(),
-  bankApproved,
+  creditVerifier: (credit) => reconciler.verify(credit),
   mailbox,
   port: Number(process.env.CFISCAL_LAB_PORT ?? 0),
   engineCheckouts: {
@@ -45,19 +47,19 @@ console.log(
   'Cálculo exige checkout oficial fixado em CFISCAL_RTC_REGULAR_CHECKOUT/CFISCAL_RTC_SIMPLES_CHECKOUT e motor HTTP local ativo; sem isso retorna engine_unavailable.',
 );
 console.log(
-  'Operador LOCAL: pedido EMAIL.invalid CNPJ | confirmar ID | convidar ID | caixa EMAIL.invalid',
+  'Operador LOCAL: pedido EMAIL.invalid CNPJ | extrato ID REF TXID CENTAVOS pending|settled | conciliar ID REF | convidar ID | caixa EMAIL.invalid',
 );
 console.log('Nenhum comando libera pagamentos reais nem envia e-mail externo.');
 const terminal = createInterface({ input: process.stdin, output: process.stdout });
 terminal.on('line', async (line) => {
-  const [verb, value, other] = line.trim().split(/\\s+/);
+  const [verb, value, other, third, fourth, fifth] = line.trim().split(/\s+/);
   try {
     if (verb === 'pedido') {
       const email = String(value ?? '')
         .trim()
         .toLowerCase();
-      const cnpj = String(other ?? '').replace(/\\D/g, '');
-      if (!/^[^\\s@]+@[^\\s@]+\\.invalid$/.test(email) || !/^\\d{14}$/.test(cnpj))
+      const cnpj = String(other ?? '').replace(/\D/g, '');
+      if (!/^[^\s@]+@[^\s@]+\.invalid$/.test(email) || !/^\d{14}$/.test(cnpj))
         throw Error('somente_email_sintetico_e_cnpj_14_digitos');
       const old = await pool.query(
         'SELECT id FROM cfiscal_avulsa_lab.orders WHERE email=$1 AND cnpj=$2 ORDER BY created_at DESC LIMIT 1',
@@ -73,27 +75,33 @@ terminal.on('line', async (line) => {
         'INSERT INTO cfiscal_avulsa_lab.orders(id,customer_id,email,cnpj,txid) VALUES($1,$2,$3,$4,$5)',
         [id, customerId, email, cnpj, 'lab-' + id],
       );
-      console.log('Pedido R$15 SINTÉTICO pendente:', id);
+      console.log('Pedido R$15 SINTÉTICO pendente:', id, 'TXID sintético:', 'lab-' + id);
       return;
     }
-    if (verb === 'confirmar') {
-      const q = await pool.query(
-        'SELECT id,txid,amount_cents,state FROM cfiscal_avulsa_lab.orders WHERE id=$1',
-        [value],
-      );
-      const o = q.rows[0];
-      if (!o || !o.txid || o.state !== 'pending') throw Error('pedido_sintetico_nao_pendente');
-      const creditId = 'sandbox-confirm-' + o.id;
-      bankApproved.add(creditId);
-      await app.service.settle({
-        orderId: o.id,
-        creditId,
-        txid: o.txid,
-        amountCents: o.amount_cents,
-        source: 'psp_sandbox',
-        creditedAt: new Date().toISOString(),
+    if (verb === 'extrato') {
+      const orderId = value, creditId = other, txid = third;
+      const amountCents = Number(fourth), status = fifth;
+      if (!/^[a-zA-Z0-9-]{4,160}$/.test(creditId ?? '') ||
+          !Number.isSafeInteger(amountCents) || !['pending', 'settled'].includes(status))
+        throw Error('lancamento_sintetico_invalido');
+      const result = await reconciler.record({
+        operator: operator.credential,
+        entry: {
+          orderId, creditId, statementId: 'extrato-sintetico-local',
+          txid, amountCents, status,
+          creditedAt: status === 'settled' ? new Date().toISOString() : null,
+        },
       });
-      console.log('Crédito sintético confirmado apenas no laboratório:', o.id);
+      console.log('Extrato sintético registrado:', result.creditId, 'estado:', status);
+      return;
+    }
+    if (verb === 'conciliar') {
+      const result = await reconciler.reconcile({
+        operator: operator.credential, orderId: value,
+        creditId: other, service: app.service,
+      });
+      console.log('Conciliação auditada:', result.replayed ? 'já confirmada' : 'confirmada',
+        'pedido:', value, 'referência:', other);
       return;
     }
     if (verb === 'convidar') {
@@ -122,7 +130,7 @@ terminal.on('line', async (line) => {
       return;
     }
     console.log(
-      'Comandos: pedido EMAIL.invalid CNPJ | confirmar ID | convidar ID | caixa EMAIL.invalid',
+      'Comandos: pedido EMAIL.invalid CNPJ | extrato ID REF TXID 1500 settled | conciliar ID REF | convidar ID | caixa EMAIL.invalid',
     );
   } catch (e) {
     console.error('Comando local recusado:', e.message);
