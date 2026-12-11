@@ -217,7 +217,7 @@ export async function runExistingCfiscalEngine({
   const tax = item.tribCalc;
   const groups = tax?.IBSCBS?.gIBSCBS;
   const cbs = motor === 'simples' ? tax?.vCBSSN : groups?.gCBS?.vCBS;
-  const ibs = motor === 'simples' ? tax?.vIBSSN : groups?.gIBS?.vIBS;
+  const ibs = motor === 'simples' ? tax?.vIBSSN : groups?.vIBS;
   const amounts = [sample.declared.cbs, cbs, sample.declared.ibs, ibs].map(numericCents);
   if (amounts.some((v) => v === null))
     return {
