@@ -47,3 +47,25 @@ assert.equal(d.account({session:S1,cnpj:A,accountExists:false,inviteToken:'abcde
 assert.equal(d.redeem({session:S1,inviteToken:'1234567890abcdefghijklmnop'}).next,'access_create_own_password');assert.throws(()=>d.redeem({session:S1,inviteToken:'1234567890abcdefghijklmnop'}),/expirado/);d.close();}finally{x.close();}});
 
 test('dados fiscais insuficientes não geram relatório, sem consumo',()=>{const x=setup();try{const d=x.open();newOrder(d);pix(d);settle(d);assert.equal(d.consult({session:S1,cnpj:A,reportId:'r1',sourceData:{}}).status,'awaiting_fiscal_data');assert.equal(d.db.prepare('SELECT count(*) n FROM reports').get().n,0);assert.equal(newOrder(d,S1,A,'free').amount,0);d.close();}finally{x.close();}});
+test('conciliação manual exige extrato e dois auditores, sem liberar se falhar',()=>{
+  const x=setup();try{
+    const d=x.open();newOrder(d);pix(d);
+    const base={orderId:'o1',creditId:'manual1',txid:'tx1',amount:1500,source:'bank_statement_sandbox',creditedAt:'2026-12-11T11:00:00Z'};
+    assert.throws(()=>d.settle({...base,statementId:'extrato',reviewers:['um']}),/auditoria_manual_insuficiente/);
+    assert.throws(()=>d.canConsult({session:S1,cnpj:A}),/cnpj_nao_autorizado/);
+    const approved=d.settle({...base,statementId:'extrato',reviewers:['auditor1','auditor2']});
+    assert.equal(approved.credit_id,'manual1');
+    assert.equal(d.db.prepare('SELECT count(*) n FROM rights').get().n,1);
+    d.close();
+  }finally{x.close();}
+});
+test('trava concorrente impede gravação intermediária e mantém integridade após rollback',()=>{
+  const x=setup();try{
+    const a=x.open(),b=x.open();a.db.exec('BEGIN IMMEDIATE');
+    assert.throws(()=>newOrder(b,S1,A,'locked'),/locked|busy|SQLITE_BUSY/i);
+    a.db.exec('ROLLBACK');
+    assert.equal(newOrder(b,S1,A,'after').newOrder,true);
+    assert.equal(a.db.prepare('SELECT count(*) n FROM orders').get().n,1);
+    a.close();b.close();
+  }finally{x.close();}
+});
