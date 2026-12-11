@@ -2,7 +2,7 @@
  * Adaptadores transacionais persistentes e controle Access são obrigatórios antes de uso real.
  */
 export class ConsultaAvulsaIsolada {
-  constructor({clock=()=>Date.now()}={}) {this.clock=clock;this.orders=new Map();this.credits=new Map();this.reports=new Map();this.invites=new Map();this.audit=[];}
+  constructor({clock=()=>Date.now(),verifyCredit=()=>false}={}) {this.clock=clock;this.verifyCredit=verifyCredit;this.orders=new Map();this.credits=new Map();this.reports=new Map();this.invites=new Map();this.audit=[];}
   static normalizeEmail(x){const v=String(x||"").trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))throw Error("email_invalido");return v;}
   static normalizeCnpj(x){const v=String(x||"").replace(/\D/g,"");if(!/^\d{14}$/.test(v))throw Error("cnpj_invalido");return v;}
   static check(x,reason){if(!x)throw Error(reason);}
@@ -32,11 +32,12 @@ export class ConsultaAvulsaIsolada {
     if(o.receipt){ConsultaAvulsaIsolada.check(o.receipt.sha256===evidence.sha256,"comprovante_divergente");return o.receipt;}
     o.receipt=evidence;this.audit.push({event:"receipt_pending_only",orderId});return evidence;
   }
-  settle({orderId,creditId,amountCents,txid,source,verified,bankStatementId,reviewers=[],creditedAt}){
+  settle({orderId,creditId,amountCents,txid,source,bankStatementId,reviewers=[],creditedAt}){
     const o=this.orders.get(orderId);ConsultaAvulsaIsolada.check(o&&o.pix,"pedido_pix_inexistente");
     ConsultaAvulsaIsolada.check(o.status!=="cancelled","pedido_cancelado");
     if(o.status==="paid"){ConsultaAvulsaIsolada.check(o.entitlement?.creditId===creditId,"pagamento_duplicado");return {...o.entitlement};}
-    ConsultaAvulsaIsolada.check(verified===true&&["psp","manual_bank_statement"].includes(source),"credito_nao_verificado");
+    ConsultaAvulsaIsolada.check(["psp","manual_bank_statement"].includes(source),"fonte_credito_invalida");
+    ConsultaAvulsaIsolada.check(this.verifyCredit({orderId,creditId,amountCents,txid,source,bankStatementId,reviewers,creditedAt})===true,"credito_nao_verificado");
     ConsultaAvulsaIsolada.check(o.pix.txid===txid&&amountCents===o.amountCents,"credito_divergente");
     ConsultaAvulsaIsolada.check(creditedAt&&Number.isFinite(Date.parse(creditedAt)),"data_credito_ausente");
     if(source==="manual_bank_statement"){
