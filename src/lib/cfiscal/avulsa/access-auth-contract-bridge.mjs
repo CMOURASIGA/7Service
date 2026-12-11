@@ -22,7 +22,7 @@ export class AccessCustomerContractBridge {
     try { response = await this.auth.getUser(token); } catch { return null; }
     const user = response?.data?.user;
     if (response?.error || !user || typeof user.id !== 'string' || !user.id ||
-        !validEmail(emailOf(user.email)) || user.email_confirmed !== true) return null;
+        !validEmail(emailOf(user.email)) || !(user.email_confirmed === true || (typeof user.email_confirmed_at === 'string' && Number.isFinite(Date.parse(user.email_confirmed_at))))) return null;
     return { id: user.id, email: emailOf(user.email) };
   }
   async resolve(session) {
@@ -165,7 +165,7 @@ export class AccessCustomerContractBridge {
       const provisioned=await this.auth.createInvitedUser({ email:e,password });
       if (provisioned?.error || !provisioned?.data?.user?.id) err('falha_provedor_access');
       const user=provisioned.data.user;
-      if (emailOf(user.email)!==e || user.email_confirmed!==true) err('email_access_nao_confirmado');
+      if (emailOf(user.email)!==e || !(user.email_confirmed===true || (typeof user.email_confirmed_at==='string' && Number.isFinite(Date.parse(user.email_confirmed_at))))) err('email_access_nao_confirmado');
       await db.query(
         'INSERT INTO cfiscal_avulsa_lab.access_customer_links(auth_user_id,customer_id) VALUES($1,$2)',
         [user.id,customerId],
