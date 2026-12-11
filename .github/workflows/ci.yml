@@ -57,6 +57,62 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:integration
+      - name: Criar banco CFiscal descartável (PostgreSQL local do CI)
+        run: |
+          node -e "const {Client}=require('pg');(async()=>{const c=new Client({host:'127.0.0.1',port:5432,user:'postgres',password:'postgres_test_pw',database:'postgres'});await c.connect();try{await c.query('CREATE DATABASE cfiscal_avulsa_disposable')}finally{await c.end()}})().catch(e=>{console.error(e);process.exit(1)})"
+      - name: Testar CFiscal E2E com PostgreSQL obrigatório, sem testes ignorados
+        env:
+          CFISCAL_AVULSA_LAB_PG_URL: postgres://postgres:postgres_test_pw@127.0.0.1:5432/cfiscal_avulsa_disposable
+          CFISCAL_AVULSA_LAB_REQUIRED: 'true'
+        run: |
+          set -o pipefail
+          npm run test:cfiscal-avulsa-postgres | tee /tmp/cfiscal-pg-tests.log
+          grep -Eq '^# skipped 0
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ''
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ''
+ /tmp/cfiscal-pg-tests.log
+          grep -Eq '^# fail 0
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ''
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ''
+ /tmp/cfiscal-pg-tests.log
+          grep -Eq '^# pass [1-9][0-9]*
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ''
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ''
+ /tmp/cfiscal-pg-tests.log
+          node scripts/cfiscal-avulsa-postgres-local.mjs
 
   build:
     name: Build
