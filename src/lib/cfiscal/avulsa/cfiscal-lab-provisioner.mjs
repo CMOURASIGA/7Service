@@ -42,6 +42,10 @@ export class CfiscalLabProvisioner {
         [customerId, n, normalized],
       );
       if (right.rowCount !== 1) fail('credito_confirmado_obrigatorio');
+      if (this.identity.hasUser(normalized)) {
+        await db.query('COMMIT');
+        return { next: 'login_existing' };
+      }
       const existing = await db.query(
         'SELECT customer_id FROM cfiscal_avulsa_lab.customer_accounts WHERE customer_id=$1 OR email=$2',
         [customerId, normalized],
