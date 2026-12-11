@@ -4,18 +4,24 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { ConsultaAvulsaPostgres } from './consulta-avulsa-postgres.mjs';
+import { AccessCustomerLabIdentity } from './access-customer-lab-identity.mjs';
 // Requires ONLY a disposable local Postgres with CFISCAL_AVULSA_LAB_PG_URL.
 // Never fall back to DATABASE_URL, Supabase vars or remote hosts.
 const url=process.env.CFISCAL_AVULSA_LAB_PG_URL;
+if(process.env.CFISCAL_AVULSA_LAB_REQUIRED==='true'&&!url)throw Error('postgres_lab_obrigatorio_ci_nao_pode_ignorar');
 const host=url?new URL(url).hostname:'';
 if(url&&!['127.0.0.1','localhost','::1'].includes(host))throw Error('somente_postgres_loopback');
 let pool;
-const a={key:'a'},b={key:'b'},anon={key:'anonymous'};
-const profiles={a:{authenticated:true,customerId:'customer-a',email:'a@example.invalid'},b:{authenticated:true,customerId:'customer-b',email:'b@example.invalid'}};
+const identity=new AccessCustomerLabIdentity({secret:'synthetic-lab-only-secret-32bytes-20261211',users:[
+ {customerId:'customer-a',accountId:'account-a',email:'a@example.invalid',password:'synthetic-password-a'},
+ {customerId:'customer-b',accountId:'account-b',email:'b@example.invalid',password:'synthetic-password-b'}]});
+const a=identity.login({email:'a@example.invalid',password:'synthetic-password-a'});
+const b=identity.login({email:'b@example.invalid',password:'synthetic-password-b'});
+const anon={token:'admin-session-not-cfiscal-client'};
 const docs=(cnpj,month='2027-01')=>({cnpj,competence:month,documentsVerified:true,summary:'Análise de XML sintético. Sem parecer fiscal integral.'});
 const rightA='12.345.678/0001-99',rightB='11.111.111/0001-11';
 let service,outbox,confirmed;
-async function clean(){await pool.query('TRUNCATE cfiscal_avulsa_lab.audit,cfiscal_avulsa_lab.outbox,cfiscal_avulsa_lab.invites,cfiscal_avulsa_lab.reports,cfiscal_avulsa_lab.receipts,cfiscal_avulsa_lab.rights,cfiscal_avulsa_lab.credits,cfiscal_avulsa_lab.orders RESTART IDENTITY CASCADE');outbox=[];confirmed=new Set();service=new ConsultaAvulsaPostgres({pool,localOutbox:outbox,resolveAccessIdentity:s=>profiles[s?.key]??null,verifyIndependentCredit:c=>confirmed.has(c.creditId)});}
+async function clean(){await pool.query('TRUNCATE cfiscal_avulsa_lab.audit,cfiscal_avulsa_lab.outbox,cfiscal_avulsa_lab.invites,cfiscal_avulsa_lab.reports,cfiscal_avulsa_lab.receipts,cfiscal_avulsa_lab.rights,cfiscal_avulsa_lab.credits,cfiscal_avulsa_lab.orders RESTART IDENTITY CASCADE');outbox=[];confirmed=new Set();service=new ConsultaAvulsaPostgres({pool,localOutbox:outbox,resolveAccessIdentity:s=>identity.resolve(s),verifyIndependentCredit:c=>confirmed.has(c.creditId)});}
 if(url) {
  before(async()=>{const {Pool}=await import('pg');pool=new Pool({connectionString:url,max:4});const sql=await readFile(join(dirname(fileURLToPath(import.meta.url)),'../../../../tests/integration/fixtures/cfiscal-avulsa-postgres.sql'),'utf8');await pool.query(sql);await clean();});
  after(async()=>{await pool?.end();});
@@ -57,7 +63,7 @@ test('isolamento, concorrência, outro CNPJ, mesmo crédito e reinício do adapt
  await assert.rejects(()=>service.canConsult({session:anon,cnpj:rightA}),/access_unauthorized/);
  assert.equal((await service.order({session:a,cnpj:rightB,requestId:'o3'})).amount_cents,1500);
  assert.equal((await service.order({session:b,cnpj:rightA,requestId:'o4'})).amount_cents,1500);
- service=new ConsultaAvulsaPostgres({pool,localOutbox:outbox,resolveAccessIdentity:s=>profiles[s?.key]??null,verifyIndependentCredit:c=>confirmed.has(c.creditId)});
+ service=new ConsultaAvulsaPostgres({pool,localOutbox:outbox,resolveAccessIdentity:s=>identity.resolve(s),verifyIndependentCredit:c=>confirmed.has(c.creditId)});
  assert.equal((await service.order({session:a,cnpj:rightA,requestId:'after-restart'})).amount_cents,0);
  await service.pix({session:b,orderId:'o4',txid:'tx4'});
  await assert.rejects(()=>service.settle({...p,orderId:'o4',txid:'tx4'}),/credito_reutilizado/);
@@ -73,4 +79,14 @@ test('sem dados fiscais e comprovante duplicado ou divergente não liberam',{ski
  await service.settle({orderId:'o1',creditId:'verified',txid:'tx1',amountCents:1500,source:'psp_sandbox',creditedAt:'2026-12-11T11:00:00Z'});
  assert.equal((await service.report({session:a,cnpj:rightA,reportId:'r1',sourceData:{}})).status,'awaiting_fiscal_data');
  assert.equal((await pool.query('SELECT count(*)::int AS n FROM cfiscal_avulsa_lab.reports')).rows[0].n,0);
+});
+
+test('sessões de cliente Access isoladas do administrador e não podem ser trocadas',{skip:!url},async()=>{
+ await clean();
+ await assert.rejects(()=>service.order({session:anon,cnpj:rightA,requestId:'admin-blocked'}),/access_unauthorized/);
+ await assert.rejects(()=>service.order({session:{token:a.token.slice(0,-3)+'bad'},cnpj:rightA,requestId:'tampered'}),/access_unauthorized/);
+ const one=await service.order({session:a,cnpj:rightA,requestId:'owner'});
+ assert.equal(one.customer_id,'customer-a');
+ await assert.rejects(()=>service.pix({session:b,orderId:'owner',txid:'other-tenant'}),/pedido_nao_pendente/);
+ assert.equal((await service.order({session:b,cnpj:rightA,requestId:'owner-b'})).amount_cents,1500);
 });
