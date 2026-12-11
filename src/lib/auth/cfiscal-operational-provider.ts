@@ -62,6 +62,27 @@ export async function createCfiscalOperationalAccessProvider() {
   const client = await createClient();
 
   return {
+    // Request-scoped SSR session. getSession supplies ONLY the bearer;
+    // getUser validates it against the original Auth service.
+    async getVerifiedRequestIdentity() {
+      const { data: sessionData, error: sessionError } = await client.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (sessionError || typeof token !== 'string' || !token)
+        return { token: null, user: null };
+      const checked = await client.auth.getUser(token);
+      const user = checked.data?.user;
+      if (checked.error || !user?.id || !user.email_confirmed_at)
+        return { token: null, user: null };
+      // Original Access activation boundary. No admin bypass or service role.
+      const activation = await client
+        .from('identities')
+        .select('id,status')
+        .eq('auth_user_id', user.id)
+        .maybeSingle();
+      if (activation.error || activation.data?.status !== 'ACTIVE')
+        return { token: null, user: null };
+      return { token, user: { id: user.id, identityId: activation.data.id } };
+    },
     getUser(accessToken: string) {
       if (typeof accessToken !== 'string' || !accessToken) {
         return Promise.resolve({ data: { user: null }, error: { message: 'missing_token' } });
