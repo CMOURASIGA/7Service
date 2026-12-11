@@ -14,6 +14,7 @@ export async function createCfiscalLabWeb({
   pool,
   identity,
   bankApproved = new Set(),
+  creditVerifier = null,
   mailbox = [],
   port = 0,
   engineEvaluator = runExistingCfiscalEngine,
@@ -32,7 +33,7 @@ export async function createCfiscalLabWeb({
     pool,
     localOutbox: mailbox,
     resolveAccessIdentity: (s) => (accessBridge ? accessBridge.resolve(s) : identity.resolve(s)),
-    verifyIndependentCredit: (r) => bankApproved.has(r.creditId),
+    verifyIndependentCredit: (r) => creditVerifier ? creditVerifier(r) : bankApproved.has(r.creditId),
   });
   const provisioner = new CfiscalLabProvisioner({ pool, identity, mailbox });
   await provisioner.restore();
