@@ -1,0 +1,35 @@
+name: CFiscal GoTrue scoped formatter once
+on:
+  push:
+    branches:
+      - feat/cfiscal-consulta-avulsa-isolada-20261211
+    paths:
+      - .github/workflows/cfiscal-gotrue-format-once.yml
+permissions:
+  contents: write
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Format only the three CI-reported GoTrue files
+        run: |
+          npx prettier --write scripts/cfiscal-access-gotrue-local.mjs scripts/cfiscal-access-gotrue-local.test.mjs scripts/cfiscal-access-gotrue-local.compose.yml
+          git diff --name-only > /tmp/changed
+          if grep -Ev '^scripts/cfiscal-access-gotrue-local(\.test\.mjs|\.mjs|\.compose\.yml)$' /tmp/changed; then
+            exit 1
+          fi
+      - name: Commit only the three files
+        run: |
+          git config user.name cfiscal-ci-format
+          git config user.email cfiscal-format@users.noreply.github.com
+          git add scripts/cfiscal-access-gotrue-local.mjs scripts/cfiscal-access-gotrue-local.test.mjs scripts/cfiscal-access-gotrue-local.compose.yml
+          if ! git diff --cached --quiet; then
+            git commit -m 'style(cfiscal): formatar somente roteiro GoTrue local e pré-check'
+            git push origin HEAD:feat/cfiscal-consulta-avulsa-isolada-20261211
+          fi
