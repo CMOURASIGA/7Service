@@ -150,7 +150,7 @@ test(
     const insufficient = await api(c1, 'report', { cnpj, competence: '2027-03', sampleId: '201' });
     assert.equal(insufficient.data.status, 'awaiting_fiscal_data');
     assert.equal(insufficient.data.report, null);
-    const again = await api(c1, 'order', { cnpj: '12345678000199' });
+    const again = await api(c1, 'order', { cnpj: '00000000000191' });
     assert.equal(again.data.amountCents, 0);
     assert.equal(again.data.status, 'authorized');
     assert.equal((await api(c2, 'status', { cnpj })).data.status, 'not_ordered');
