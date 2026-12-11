@@ -43,6 +43,29 @@ CREATE TABLE IF NOT EXISTS cfiscal_avulsa_lab.access_customer_links(
   customer_id text NOT NULL UNIQUE,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Somente extrato sintético inserido pelo operador local autorizado. Sem dados bancários.
+CREATE TABLE IF NOT EXISTS cfiscal_avulsa_lab.statement_credits(
+ credit_id text PRIMARY KEY,
+ statement_id text NOT NULL,
+ order_id text NOT NULL REFERENCES cfiscal_avulsa_lab.orders(id),
+ txid text NOT NULL,
+ amount_cents integer NOT NULL,
+ status text NOT NULL CHECK(status IN ('pending','settled')),
+ credited_at timestamptz,
+ operator_id text NOT NULL,
+ recorded_at timestamptz NOT NULL DEFAULT now(),
+ CHECK((status='settled' AND credited_at IS NOT NULL) OR
+       (status='pending' AND credited_at IS NULL))
+);
+CREATE TABLE IF NOT EXISTS cfiscal_avulsa_lab.statement_audit(
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ event text NOT NULL,
+ order_id text,
+ credit_id text,
+ operator_id text NOT NULL,
+ reason text,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS cfiscal_avulsa_lab.audit(
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,event text NOT NULL,customer_id text,
  order_id text,reference text,created_at timestamptz NOT NULL DEFAULT now());
