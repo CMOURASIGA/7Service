@@ -88,6 +88,14 @@ jobs:
           grep -q '# pass 4' /tmp/cfiscal-provision.tap
           grep -q '# fail 0' /tmp/cfiscal-provision.tap
           grep -q '# skipped 0' /tmp/cfiscal-provision.tap
+      - name: Contrato Access getUser para cliente novo e existente sem segundo banco de senhas
+        run: |
+          set -o pipefail
+          node --test src/lib/cfiscal/avulsa/access-auth-contract-bridge.test.mjs | tee /tmp/cfiscal-access-contract.tap
+          grep -q '# tests 4' /tmp/cfiscal-access-contract.tap
+          grep -q '# pass 4' /tmp/cfiscal-access-contract.tap
+          grep -q '# fail 0' /tmp/cfiscal-access-contract.tap
+          grep -q '# skipped 0' /tmp/cfiscal-access-contract.tap
       - name: Jornada web HTTP com duas contas e PostgreSQL (zero SKIP)
         run: |
           set -o pipefail
