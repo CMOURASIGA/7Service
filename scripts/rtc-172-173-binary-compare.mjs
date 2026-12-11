@@ -1,9 +1,10 @@
 // Run an ACTUAL official Java 25 jar and its own Flyway DB. No stubs/SQLite equivalence.
 import { spawn, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { samplePayload } from '../src/lib/cfiscal/avulsa/cfiscal-existing-engine.mjs';
+
 
 const version=process.env.RTC_COMPARE_VERSION;
 const pin=process.env.RTC_COMPARE_SHA;
@@ -19,8 +20,22 @@ if(actual!==pin) throw Error('official_commit_mismatch_'+version);
 const jdk=execFileSync('java',['-version'],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
 const jar=resolve(folder,'target/api-regime-geral.jar');
 if(!(await readFile(jar)).length)throw Error('compiled_jar_missing');
-const example=samplePayload('101','00000000000191','2027-03');
-if (example.motor!=='regular'||!example.payload.itens[0].aliquotasNominais)throw Error('approved_synthetic_example_unavailable');
+// Exact synthetic fiscal vector 101 from the already-approved CFiscal commercial
+// contract (copied into this isolated comparison branch, NOT imported from it).
+// Date is the ONLY changed fiscal parameter between each boundary case.
+const example={
+ motor:'regular',
+ payload:{
+  id:createHash('sha256').update('DEMO101').digest('hex').slice(0,32),
+  versao:'1.0.0',dhFatoGerador:'2027-03-10T10:00:00-03:00',
+  municipio:4314902,uf:'RS',
+  itens:[{
+   numero:1,cClassTrib:'200028',baseCalculo:1200,
+   cst:'200',nbs:'122011200',
+   aliquotasNominais:{cbs:8.8,ibsEstadual:0.05,ibsMunicipal:0.05}
+  }]
+ }
+};
 const dates=['2026-11-30','2026-12-01','2026-12-06','2026-12-07'];
 const logs=[];
 const child=spawn('java',['-Dspring.profiles.active=offline','-Dserver.address=127.0.0.1','-jar',jar],{
