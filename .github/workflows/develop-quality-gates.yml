@@ -84,8 +84,8 @@ jobs:
         run: |
           set -o pipefail
           node --test src/lib/cfiscal/avulsa/cfiscal-lab-provisioner.test.mjs | tee /tmp/cfiscal-provision.tap
-          grep -q '# tests 3' /tmp/cfiscal-provision.tap
-          grep -q '# pass 3' /tmp/cfiscal-provision.tap
+          grep -q '# tests 4' /tmp/cfiscal-provision.tap
+          grep -q '# pass 4' /tmp/cfiscal-provision.tap
           grep -q '# fail 0' /tmp/cfiscal-provision.tap
           grep -q '# skipped 0' /tmp/cfiscal-provision.tap
       - name: Jornada web HTTP com duas contas e PostgreSQL (zero SKIP)
