@@ -45,7 +45,7 @@ try{
  const settled=await app.service.settle({orderId:order.data.orderId,creditId:'test-credit-'+order.data.orderId,txid:order.data.txid,amountCents:1500,source:'psp_sandbox',creditedAt:new Date().toISOString()});
  assert.equal(settled.customer_id,'cliente-sintetico-01');
  const direct=await runExistingCfiscalEngine({sampleId,cnpj:clientCnpj,competence,checkouts:checkoutMap});
- if(direct.status!=='calculated')throw Error('resultado_motor_direto_indisponivel:'+direct.status+':'+(direct.reason||''));
+ if(direct.status!=='calculated')throw Error('resultado_motor_direto_indisponivel:'+direct.status+':'+(direct.reason||'')+':diagnostico_sanitizado='+JSON.stringify(direct.diagnostic||{}));
  const web=await fetchWithSession(cookie,'report',{cnpj:clientCnpj,competence,sampleId});
  assert.equal(web.http,200);assert.equal(web.data.status,'calculated');assert.equal(web.data.calculationConfirmed,true);assert.ok(web.data.report);
  for(const field of ['motor','pin','sampleId','engineItemState','declaredCbsCents','motorCbsCents','declaredIbsCents','motorIbsCents','differenceCbsCents','differenceIbsCents']) assert.equal(web.data[field],direct[field],'direct_vs_web_'+field);
