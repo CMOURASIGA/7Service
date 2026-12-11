@@ -80,11 +80,15 @@ jobs:
         run: node scripts/cfiscal-avulsa-postgres-local.mjs
       - name: Contrato de motores RTC fixados e ausência de cálculo fictício
         run: node --test src/lib/cfiscal/avulsa/cfiscal-existing-engine.test.mjs
-      - name: Convite e primeiro login Access local, com PostgreSQL e zero SKIP
+      - name: Convite e primeiro login Access lab com PG16 descartavel
         run: |
           set -o pipefail
           node --test src/lib/cfiscal/avulsa/cfiscal-lab-provisioner.test.mjs | tee /tmp/cfiscal-provision.tap
-          grep -Eq '^# tests [1-9][0-9]*
+          grep -q '# tests 3' /tmp/cfiscal-provision.tap
+          grep -q '# pass 3' /tmp/cfiscal-provision.tap
+          grep -q '# fail 0' /tmp/cfiscal-provision.tap
+          grep -q '# skipped 0' /tmp/cfiscal-provision.tap
+      - name: Jornada web HTTP com duas contas e PostgreSQL (zero SKIP)
         run: |
           set -o pipefail
           npm run test:cfiscal-avulsa-web | tee /tmp/cfiscal-web.tap
