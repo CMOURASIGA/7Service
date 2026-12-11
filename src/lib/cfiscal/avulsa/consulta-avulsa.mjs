@@ -7,7 +7,7 @@ export class ConsultaAvulsaIsolada {
   static normalizeCnpj(x){const v=String(x||"").replace(/\D/g,"");if(!/^\d{14}$/.test(v))throw Error("cnpj_invalido");return v;}
   static check(x,reason){if(!x)throw Error(reason);}
   static opaque(x){return String(x||"").trim();}
-  order({customerId,email,cnpj,requestId}) {
+  order({customerId,email,cnpj,requestId,principal}) {
     ConsultaAvulsaIsolada.check(customerId&&requestId,"identidade_ou_idempotencia_ausente");
     const owner=String(customerId),normalized=ConsultaAvulsaIsolada.normalizeEmail(email),taxId=ConsultaAvulsaIsolada.normalizeCnpj(cnpj),id=String(requestId);
     const key=owner+":"+taxId;
@@ -18,6 +18,7 @@ export class ConsultaAvulsaIsolada {
     }
     const paid=this.accessByOwnerCnpj.get(key);
     if(paid){
+      ConsultaAvulsaIsolada.check(principal?.authenticated===true&&principal.owner===owner,"autenticacao_obrigatoria_para_reconsulta");
       return {type:"reconsulta_gratuita",status:"authorized",amountCents:0,pix:null,orderId:paid.orderId,owner,cnpj:taxId,newOrder:false};
     }
     const pending=[...this.orders.values()].find(o=>o.owner===owner&&o.cnpj===taxId&&o.status==="awaiting_payment");
