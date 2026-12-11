@@ -1,0 +1,35 @@
+name: Scoped CFiscal Access auth formatter
+on:
+  push:
+    branches:
+      - feat/cfiscal-consulta-avulsa-isolada-20261211
+    paths:
+      - .github/workflows/cfiscal-access-formatter-once.yml
+permissions:
+  contents: write
+jobs:
+  format-three-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Formatar apenas três arquivos da ponte Access
+        run: |
+          npx prettier --write src/lib/cfiscal/avulsa/access-auth-contract-bridge.mjs src/lib/cfiscal/avulsa/access-auth-contract-bridge.test.mjs src/lib/cfiscal/avulsa/cfiscal-lab-web.mjs
+          git diff --name-only > /tmp/changed-files
+          if grep -Ev '^src/lib/cfiscal/avulsa/(access-auth-contract-bridge|access-auth-contract-bridge.test|cfiscal-lab-web).mjs$' /tmp/changed-files; then
+            exit 1
+          fi
+      - name: Commitar somente mudanças autorizadas
+        run: |
+          git config user.name cfiscal-ci-format
+          git config user.email cfiscal-format@users.noreply.github.com
+          git add src/lib/cfiscal/avulsa/access-auth-contract-bridge.mjs src/lib/cfiscal/avulsa/access-auth-contract-bridge.test.mjs src/lib/cfiscal/avulsa/cfiscal-lab-web.mjs
+          if ! git diff --cached --quiet; then
+            git commit -m 'style(cfiscal): formatar somente ponte Access e integração web'
+            git push origin HEAD:feat/cfiscal-consulta-avulsa-isolada-20261211
+          fi
