@@ -31,7 +31,7 @@ export async function createCfiscalLabWeb({
   const service = new ConsultaAvulsaPostgres({
     pool,
     localOutbox: mailbox,
-    resolveAccessIdentity: (s) => accessBridge ? accessBridge.resolve(s) : identity.resolve(s),
+    resolveAccessIdentity: (s) => (accessBridge ? accessBridge.resolve(s) : identity.resolve(s)),
     verifyIndependentCredit: (r) => bankApproved.has(r.creditId),
   });
   const provisioner = new CfiscalLabProvisioner({ pool, identity, mailbox });
@@ -89,7 +89,10 @@ export async function createCfiscalLabWeb({
         return;
       }
       if (action === 'login') {
-        const login = await (accessBridge ?? identity).login({ email: body.email, password: body.password });
+        const login = await (accessBridge ?? identity).login({
+          email: body.email,
+          password: body.password,
+        });
         const sid = randomBytes(32).toString('hex');
         cookies.set(sid, login);
         json(
