@@ -41,13 +41,15 @@ beforeEach(() => {
     'postgres://local:synthetic@127.0.0.1:5432/cfiscal_avulsa_disposable';
   process.env.CFISCAL_AVULSA_WEB_LAB_ENABLED = 'true';
   process.env.CFISCAL_ACCESS_OPERATIONAL_AUTH_ENABLED = 'true';
-  vi.mocked(Pool).mockImplementation(() => ({ query: q, end }) as never);
+  vi.mocked(Pool).mockImplementation(function MockPool() {
+    return { query: q, end };
+  } as never);
   vi.mocked(createCfiscalOperationalAccessProvider).mockResolvedValue({
     getVerifiedRequestIdentity,
   } as never);
-  vi.mocked(AccessCustomerContractBridge).mockImplementation(() => ({
-    linkExisting, resolve,
-  }));
+  vi.mocked(AccessCustomerContractBridge).mockImplementation(function MockBridge() {
+    return { linkExisting, resolve };
+  });
   getVerifiedRequestIdentity.mockResolvedValue({
     token: 'verified-access-cookie-token',
     user: { id: 'verified-uid-01', identityId: 'active-identity-01' },
