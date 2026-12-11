@@ -63,6 +63,24 @@ function pick(item) {
  };
 }
 const rows=[];
+const masterData=[];
+async function officialMasterData(date,route) {
+  const query=route==='indicators'
+   ? '/api/calculadora/nfse/indicador-operacao?dataOcorrenciaFatoGerador='+date+'&nbs=122011200'
+   : '/api/calculadora/nfse/situacoes-classificacoes-tributarias?nbs=122011200&data='+date;
+  try {
+    const resp=await fetch(base+query,{redirect:'error',signal:AbortSignal.timeout(12000)});
+    const body=await resp.json();
+    if(!resp.ok||!Array.isArray(body))return {http:resp.status,state:'unavailable',count:null};
+    const normalized=body.map(x=>route==='indicators'
+      ? {cIndOp:x.cIndOp??null,prestacaoServicoOnerosa:x.prestacaoServicoOnerosa??null,adquirenteExterior:x.adquirenteExterior??null}
+      : {cClassTrib:x.codigoClassificacaoTributaria??null,cst:x.codigoSituacaoTributaria??null}
+    ).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    return {http:resp.status,state:'available',count:normalized.length,
+      digest:createHash('sha256').update(JSON.stringify(normalized)).digest('hex'),
+      fields:normalized.slice(0,20)};
+  }catch(e){return {state:'unavailable',reason:'http_'+String(e?.name??'exception')}}
+}
 try{
  let ready=false;
  for(let i=0;i<180;i++){
@@ -74,6 +92,19 @@ try{
   await sleep(1000);
  }
  if(!ready)throw Error('official_binary_not_ready_local_8080_'+logs.join('').slice(-900).replaceAll(/https?:\/\/\S+/g,'[URL]'));
+ for(const date of dates){
+  const row={date,nbs:'122011200',
+    classifications:await officialMasterData(date,'classifications'),
+    indicators:await officialMasterData(date,'indicators')};
+  masterData.push(row);
+  console.log('RTC_MASTER_DATA='+JSON.stringify({
+    version,date,classificationCount:row.classifications.count??null,
+    classificationHash:row.classifications.digest??null,
+    indicatorCount:row.indicators.count??null,
+    indicatorHash:row.indicators.digest??null,
+    classStatus:row.classifications.http??null,indicatorStatus:row.indicators.http??null,
+  }));
+ }
  for(const date of dates)for(const mode of ['manual_rates','without_manual_rates']){
   const request=structuredClone(example.payload);
   request.id=(version.replaceAll('.','')+'-'+date.replaceAll('-','')+'-'+mode).slice(0,32);
@@ -106,7 +137,7 @@ try{
   binary:'target/api-regime-geral.jar',java:'JDK25 required',
   db:'own isolated Flyway SQLite offline, never commercial',
   scenario:'NFS-e 101 synthetic, base 1200, NBS 122011200, cClassTrib 200028, CST 200',
-  comparisonAxis:'date changes only within each mode',rows};
+  comparisonAxis:'date changes only within each mode',rows,masterData};
  await mkdir(resolve(output,'..'),{recursive:true});
  await writeFile(output,JSON.stringify(report,null,2)+'\n');
  for(const row of rows) console.log('RTC_BINARY_CASE='+JSON.stringify({
