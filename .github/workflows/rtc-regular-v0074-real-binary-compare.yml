@@ -1,0 +1,98 @@
+name: RTC Regular 1.7.2 pinned vs 1.7.3 V0074 official binaries
+on:
+  push:
+    branches:
+      - research/rtc-regular-172-vs-173-v0074-20261211
+permissions:
+  contents: read
+jobs:
+  official-version:
+    name: JDK25 official jar ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '1.7.2'
+            sha: f1eebd7ce3157423b1a6aaca7dc1d6c3395452c4
+          - version: '1.7.3'
+            sha: 354241487cc78173aa4836084b4a29c4da29d353
+    env:
+      RTC_COMPARE_VERSION: ${{ matrix.version }}
+      RTC_COMPARE_SHA: ${{ matrix.sha }}
+      RTC_COMPARE_CHECKOUT: ${{ runner.temp }}/official-rtc-regular
+      RTC_COMPARE_OUTPUT: ${{ runner.temp }}/rtc-comparison/${{ matrix.version }}.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Validate JDK and official checkout SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -version
+          git clone --filter=blob:none https://github.com/ReceitaFederal/calculadora-rtc-regime-regular.git "$RTC_COMPARE_CHECKOUT"
+          git -C "$RTC_COMPARE_CHECKOUT" checkout --detach "$RTC_COMPARE_SHA"
+          test "$(git -C "$RTC_COMPARE_CHECKOUT" rev-parse HEAD)" = "$RTC_COMPARE_SHA"
+          grep -q "<version>$RTC_COMPARE_VERSION</version>" "$RTC_COMPARE_CHECKOUT/pom.xml"
+          echo "RTC_VERSION_COMMIT=$RTC_COMPARE_VERSION:$RTC_COMPARE_SHA"
+      - name: Flyway official migration into isolated temporary SQLite per version
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RTC_COMPARE_CHECKOUT"
+          mkdir -p calculadora/db
+          sh ./mvnw flyway:migrate -Dflyway.configFiles=./flyway/flyway-pro.conf --batch-mode --errors
+          test -s calculadora/db/calculadora-pro.db
+          echo "RTC_FLYWAY_OFFICIAL=$RTC_COMPARE_VERSION:ready"
+      - name: Build real official JAR with JDK25
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RTC_COMPARE_CHECKOUT"
+          sh ./mvnw package -DskipTests --batch-mode --errors
+          test -s target/api-regime-geral.jar
+          sha256sum target/api-regime-geral.jar
+          echo "RTC_OFFICIAL_JAR=$RTC_COMPARE_VERSION:compiled"
+      - name: Run real jar and compare same synthetic inputs around V0074
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/rtc-172-173-binary-compare.mjs
+      - name: Save only sanitized binary outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rtc-regular-${{ matrix.version }}-evidence
+          path: ${{ runner.temp }}/rtc-comparison/${{ matrix.version }}.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  cross-version-diff:
+    name: Compare real official responses 1.7.2 vs 1.7.3
+    needs: official-version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rtc-regular-*-evidence
+          path: /tmp/rtc-comparison
+          merge-multiple: true
+      - name: Diff classification, rule and CBS/IBS by execution and date
+        run: node scripts/rtc-172-173-diff.mjs /tmp/rtc-comparison
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rtc-regular-v0074-version-diff
+          path: /tmp/rtc-comparison/comparison.json
+          retention-days: 14
