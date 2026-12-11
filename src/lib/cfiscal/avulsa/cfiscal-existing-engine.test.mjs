@@ -116,13 +116,18 @@ test('BigDecimal com zeros após centavos preserva valores sem arredondamento', 
   const response = (cbs, ibs) => async () => ({
     ok: true,
     json: async () => ({
-      objetos: [{
-        estadoItem: 'CALCULO_SIMULADO',
-        tribCalc: { IBSCBS: { gIBSCBS: { gCBS: { vCBS: cbs }, vIBS: ibs } } },
-      }],
+      objetos: [
+        {
+          estadoItem: 'CALCULO_SIMULADO',
+          tribCalc: { IBSCBS: { gIBSCBS: { gCBS: { vCBS: cbs }, vIBS: ibs } } },
+        },
+      ],
     }),
   });
-  const valid = await runExistingCfiscalEngine({ ...p, fetchImpl: response('42.24000000', '0.48000000') });
+  const valid = await runExistingCfiscalEngine({
+    ...p,
+    fetchImpl: response('42.24000000', '0.48000000'),
+  });
   assert.equal(valid.status, 'contract_test_only');
   assert.equal(valid.motorCbsCents, 4224);
   assert.equal(valid.motorIbsCents, 48);
