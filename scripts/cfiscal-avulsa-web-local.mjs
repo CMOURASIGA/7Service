@@ -69,8 +69,13 @@ terminal.on('line', async (line) => {
         console.log('Pedido local já existente:', old.rows[0].id);
         return;
       }
+      // Uma mesma identidade sintética conserva seu customer_id ao pagar outro CNPJ.
+      const owner = await pool.query(
+        'SELECT customer_id FROM cfiscal_avulsa_lab.orders WHERE email=$1 ORDER BY created_at DESC LIMIT 1',
+        [email],
+      );
       const id = randomUUID(),
-        customerId = 'customer-lab-' + randomUUID();
+        customerId = owner.rows[0]?.customer_id ?? 'customer-lab-' + randomUUID();
       await pool.query(
         'INSERT INTO cfiscal_avulsa_lab.orders(id,customer_id,email,cnpj,txid) VALUES($1,$2,$3,$4,$5)',
         [id, customerId, email, cnpj, 'lab-' + id],
