@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
+const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const allowedImages = {
   postgres: 'postgres:16',
   auth: /^(?:supabase\/(?:gotrue|auth)):[a-zA-Z0-9._-]+$/,
@@ -24,8 +24,6 @@ export function inspectConfig(env = process.env) {
     return block('official_gotrue_image_required');
   if (env.CFISCAL_LAB_SMTP_IMAGE && !allowedImages.smtp.test(env.CFISCAL_LAB_SMTP_IMAGE))
     return block('local_mail_capture_image_required');
-  if (!env.CFISCAL_LAB_GOTRUE_IMAGE) return block('official_gotrue_image_not_selected');
-  if (!env.CFISCAL_LAB_SMTP_IMAGE) return block('local_smtp_image_not_selected');
   return { ok: true };
 }
 export function inspectMigrations(directory = resolve(root, 'supabase/migrations')) {
@@ -62,8 +60,21 @@ export function runLocalPreflight(env = process.env, command = execFileSync) {
   } catch {
     return block('docker_compose_unavailable');
   }
-  for (const image of [allowedImages.postgres, env.CFISCAL_LAB_GOTRUE_IMAGE,
-    env.CFISCAL_LAB_SMTP_IMAGE]) {
+  let available = [];
+  try {
+    available = String(command('docker', ['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}'], {
+      encoding: 'utf8', timeout: 7000, stdio: ['ignore', 'pipe', 'pipe'],
+    })).split(/\r?\n/).filter(Boolean);
+  } catch {
+    return block('docker_local_image_listing_unavailable');
+  }
+  const officialAuth = env.CFISCAL_LAB_GOTRUE_IMAGE ??
+    available.find((name) => allowedImages.auth.test(name));
+  if (!officialAuth) return block('official_gotrue_image_not_cached');
+  const localSmtp = env.CFISCAL_LAB_SMTP_IMAGE ??
+    available.find((name) => allowedImages.smtp.test(name));
+  if (!localSmtp) return block('local_smtp_capture_image_not_cached');
+  for (const image of [allowedImages.postgres, officialAuth, localSmtp]) {
     try {
       command('docker', ['image', 'inspect', image, '--format', '{{.Id}}'], {
         encoding: 'utf8', timeout: 7000, stdio: ['ignore', 'pipe', 'pipe'],
@@ -73,7 +84,7 @@ export function runLocalPreflight(env = process.env, command = execFileSync) {
     }
   }
   return { ok: true, migrations: migrations.count, postgres: 'postgres:16',
-    auth: env.CFISCAL_LAB_GOTRUE_IMAGE, smtp: env.CFISCAL_LAB_SMTP_IMAGE };
+    auth: officialAuth, smtp: localSmtp };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
