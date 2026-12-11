@@ -52,12 +52,13 @@ export class AccessCustomerContractBridge {
       // E-mail verified by the identity provider, NOT the browser. Customer ID is fixed
       // in the paid order/rights, not supplied by the person requesting a link.
       const owners = await db.query(
-        `SELECT DISTINCT r.customer_id FROM cfiscal_avulsa_lab.rights r
+        `SELECT r.customer_id FROM cfiscal_avulsa_lab.rights r
          JOIN cfiscal_avulsa_lab.orders o ON o.id=r.order_id
          WHERE o.email=$1 AND o.state='paid' FOR UPDATE OF o`, [user.email],
       );
-      if (owners.rowCount !== 1) err('vinculo_cliente_ambiguo_ou_sem_credito');
-      const customerId = owners.rows[0].customer_id;
+      const uniqueOwners = [...new Set(owners.rows.map((r) => r.customer_id))];
+      if (uniqueOwners.length !== 1) err('vinculo_cliente_ambiguo_ou_sem_credito');
+      const customerId = uniqueOwners[0];
       await db.query(
         `INSERT INTO cfiscal_avulsa_lab.access_customer_links(auth_user_id,customer_id)
          VALUES($1,$2) ON CONFLICT DO NOTHING`, [user.id, customerId],
