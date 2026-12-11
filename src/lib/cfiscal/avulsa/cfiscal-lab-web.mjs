@@ -45,8 +45,11 @@ export async function createCfiscalLabWeb({pool,identity,bankApproved=new Set(),
     json(res,200,{status:o.state,amountCents:1500,orderId:o.id,txid:pix.txid,message:'Pix exclusivamente sintético. A confirmação não depende do comprovante.'});return;
    }
    if(action==='status'){
-    const r=await service.order({session:ownerSession,cnpj,requestId:randomUUID()});
-    json(res,200,{status:r.type==='reconsulta_gratuita'?'authorized':r.state,amountCents:r.type==='reconsulta_gratuita'?0:1500,orderId:r.orderId||r.id});return;
+    if(!/^\\d{14}$/.test(cnpj))throw deny('cnpj_invalido',400);
+    const right=await pool.query('SELECT order_id FROM cfiscal_avulsa_lab.rights WHERE customer_id=$1 AND cnpj=$2',[who.customerId,cnpj]);
+    if(right.rows.length){json(res,200,{status:'authorized',amountCents:0,orderId:right.rows[0].order_id});return;}
+    const pending=await pool.query("SELECT id,state FROM cfiscal_avulsa_lab.orders WHERE customer_id=$1 AND cnpj=$2 AND state='pending'",[who.customerId,cnpj]);
+    json(res,200,{status:pending.rows.length?'pending':'not_ordered',amountCents:pending.rows.length?1500:null,orderId:pending.rows[0]?.id??null});return;
    }
    if(action==='receipt'){
     const o=await ownOrder();
