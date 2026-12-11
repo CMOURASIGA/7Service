@@ -45,7 +45,7 @@ export async function createCfiscalLabWeb({pool,identity,bankApproved=new Set(),
     json(res,200,{status:o.state,amountCents:1500,orderId:o.id,txid:pix.txid,message:'Pix exclusivamente sintético. A confirmação não depende do comprovante.'});return;
    }
    if(action==='status'){
-    if(!/^\\d{14}$/.test(cnpj))throw deny('cnpj_invalido',400);
+    if(!/^\d{14}$/.test(cnpj))throw deny('cnpj_invalido',400);
     const right=await pool.query('SELECT order_id FROM cfiscal_avulsa_lab.rights WHERE customer_id=$1 AND cnpj=$2',[who.customerId,cnpj]);
     if(right.rows.length){json(res,200,{status:'authorized',amountCents:0,orderId:right.rows[0].order_id});return;}
     const pending=await pool.query("SELECT id,state FROM cfiscal_avulsa_lab.orders WHERE customer_id=$1 AND cnpj=$2 AND state='pending'",[who.customerId,cnpj]);
