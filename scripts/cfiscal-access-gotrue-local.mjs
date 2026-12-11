@@ -45,8 +45,6 @@ export function runLocalPreflight(env = process.env, command = execFileSync) {
   if (!config.ok) return config;
   const migrations = inspectMigrations();
   if (!migrations.ok) return migrations;
-  if (!existsSync(resolve(root, 'node_modules/pg')) || !existsSync(resolve(root, 'node_modules/next')))
-    return block('existing_node_dependencies_required_no_auto_install');
   try {
     command('docker', ['info', '--format', '{{.ServerVersion}}'], {
       encoding: 'utf8', timeout: 7000, stdio: ['ignore', 'pipe', 'pipe'],
@@ -84,6 +82,8 @@ export function runLocalPreflight(env = process.env, command = execFileSync) {
       return block('docker_image_not_cached_' + image);
     }
   }
+  if (!existsSync(resolve(root, 'node_modules/pg')) || !existsSync(resolve(root, 'node_modules/next')))
+    return block('existing_node_dependencies_required_no_auto_install');
   return { ok: true, migrations: migrations.count, postgres: 'postgres:16',
     auth: officialAuth, smtp: localSmtp };
 }
