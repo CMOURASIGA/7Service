@@ -83,6 +83,22 @@ test('convite após crédito cria conta, senha própria, login, gratuidade e iso
   assert.equal(info.rows[0].password_hash.length, 64);
   assert.equal((await app.provisioning.issue({ customerId, email, cnpj })).next, 'login_existing');
 });
+test('conta existente usa login sem criar outro convite nem perfil admin', async () => {
+  const customerId = 'cliente-sintetico-01', email = 'cliente@example.invalid';
+  await seedOrder(customerId, email);
+  const beforeCount = mailbox.length;
+  const issue = await app.provisioning.issue({ customerId, email, cnpj });
+  assert.equal(issue.next, 'login_existing');
+  assert.equal(mailbox.length, beforeCount);
+  const login = await api(null, 'login', { email, password: 'synthetic-password-01' });
+  assert.equal(login.status, 200);
+  const free = await api(login.cookie, 'order', { cnpj });
+  assert.equal(free.status, 200);
+  assert.equal(free.data.amountCents, 0);
+  assert.equal((await api(login.cookie, 'report', {
+    cnpj: '00000000000272', competence: '2027-03', sampleId: '201',
+  })).status, 403);
+});
 test('expiração e tentativa de cadastro cruzado não concedem identidade', async () => {
   await seedOrder('expires-customer-lab', 'expires@example.invalid');
   await app.provisioning.issue({ customerId: 'expires-customer-lab', email: 'expires@example.invalid', cnpj });
