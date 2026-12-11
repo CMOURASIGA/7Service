@@ -81,9 +81,7 @@ export function samplePayload(sampleId, cnpj, competence) {
   }
   const common = { numero: 1, cClassTrib: sample.classification, baseCalculo: sample.base };
   // Mesmo ID de fiscal.py: sha256(infNFSe@Id), truncado em web/app.js.
-  const id = createHash('sha256')
-    .update('DEMO' + sample.note)
-    .digest('hex');
+  const id = createHash('sha256').update('DEMO' + sample.note).digest('hex');
   if (sample.motor === 'regular')
     return {
       sample,
