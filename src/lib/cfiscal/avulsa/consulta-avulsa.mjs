@@ -85,7 +85,7 @@ export class ConsultaAvulsaIsolada {
     // Reabrir o relatório não cria consulta; um novo reportId indica reconsulta gratuita.
     const existing=reportId?this.reports.get(reportId):null;
     if(existing){ConsultaAvulsaIsolada.check(existing.owner===o.owner&&existing.cnpj===o.cnpj&&existing.orderId===orderId,"relatorio_conflitante");return {...existing};}
-    if(!sourceData||ConsultaAvulsaIsolada.normalizeCnpj(sourceData.cnpj)!==o.cnpj||!sourceData.competence||!sourceData.documentsVerified){
+    if(!sourceData||!sourceData.cnpj||ConsultaAvulsaIsolada.normalizeCnpj(sourceData.cnpj)!==o.cnpj||!sourceData.competence||!sourceData.documentsVerified){
       return {status:"awaiting_fiscal_data",orderId,required:["competencia","documentacao_fiscal_verificavel"]};
     }
     ConsultaAvulsaIsolada.check(reportId,"relatorio_sem_id");
