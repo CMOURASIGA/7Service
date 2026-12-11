@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -98,11 +99,48 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log('CFISCAL_ACCESS_GOTRUE_PREFLIGHT=PASS');
     console.log('CFISCAL_ACCESS_GOTRUE_MIGRATIONS=' + output.migrations);
     if (process.argv.includes('--run')) {
-      // The real Access activation requires a compatible local Supabase stack
-      // and its original privileged activation RPC. Do not create fake identities
-      // or bypass that activation to claim full operational login.
-      console.error('CFISCAL_ACCESS_GOTRUE_RUN=BLOCKED_access_original_activation_runtime_not_verified');
-      process.exitCode = 3;
+      // The user must opt in twice: local flag and explicit --run.
+      // Only images already in Docker's cache are allowed. No migrations
+      // from production, external SMTP or external network are used.
+      const env = {
+        ...process.env,
+        CFISCAL_LAB_GOTRUE_IMAGE: output.auth,
+        CFISCAL_LAB_SMTP_IMAGE: output.smtp,
+        CFISCAL_LAB_PG_PASSWORD: randomBytes(24).toString('hex'),
+        CFISCAL_LAB_JWT_SECRET: randomBytes(48).toString('hex'),
+      };
+      const compose = resolve(root, 'scripts/cfiscal-access-gotrue-local.compose.yml');
+      const project = 'cfiscal-auth-' + randomBytes(5).toString('hex');
+      const args = ['compose', '-p', project, '-f', compose];
+      try {
+        execFileSync('docker', [...args, 'up', '-d', '--pull', 'never', '--no-build', '--wait'], {
+          env, encoding: 'utf8', timeout: 100000, stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        console.log('CFISCAL_ACCESS_GOTRUE_BOOT=LOCAL_CONTAINERS_STARTED');
+        // Do not imply Access activation or an authorized consultation from
+        // a standalone GoTrue /health response. The original Access activation
+        // RPC and migration chain must be verified in a separately reviewed
+        // integration fixture before any invitation is issued.
+        console.log('CFISCAL_ACCESS_GOTRUE_INVITE=NOT_RUN');
+        console.log('CFISCAL_ACCESS_GOTRUE_ACTIVATION=NOT_RUN');
+        console.log('CFISCAL_ACCESS_GOTRUE_LOGIN=NOT_RUN');
+        console.log('CFISCAL_ACCESS_GOTRUE_CFISCAL=NOT_RUN');
+        console.error('CFISCAL_ACCESS_GOTRUE_REASON=original_Access_activation_fixture_not_verified');
+        process.exitCode = 3;
+      } catch (error) {
+        console.error('CFISCAL_ACCESS_GOTRUE_BOOT=FAILED');
+        console.error('CFISCAL_ACCESS_GOTRUE_REASON=local_container_start_failed');
+        process.exitCode = 3;
+      } finally {
+        try {
+          execFileSync('docker', [...args, 'down', '--volumes', '--remove-orphans'], {
+            env, encoding: 'utf8', timeout: 40000, stdio: ['ignore', 'pipe', 'pipe'],
+          });
+        } catch {
+          console.error('CFISCAL_ACCESS_GOTRUE_CLEANUP=CHECK_LOCAL_DOCKER_PROJECT_' + project);
+          process.exitCode = 3;
+        }
+      }
     }
   }
 }
