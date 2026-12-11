@@ -55,7 +55,9 @@ beforeEach(() => {
     user: { id: 'verified-uid-01', identityId: 'active-identity-01' },
   });
   resolve.mockResolvedValue({
-    accountId: 'verified-uid-01', customerId: 'owner-01', email: 'user@example.invalid',
+    accountId: 'verified-uid-01',
+    customerId: 'owner-01',
+    email: 'user@example.invalid',
   });
   q.mockResolvedValue({ rowCount: 1, rows: [{ order_id: 'paid-order-synthetic' }] });
   end.mockResolvedValue(undefined);
@@ -82,7 +84,8 @@ describe('CFiscal Access Next request context: no real GoTrue claimed', () => {
     expect(Pool).not.toHaveBeenCalled();
   });
   it('rejects remote databases before reading authentication cookies', async () => {
-    process.env.CFISCAL_AVULSA_LAB_PG_URL = 'postgres://admin:secret@db.example.com:5432/cfiscal_avulsa_disposable';
+    process.env.CFISCAL_AVULSA_LAB_PG_URL =
+      'postgres://admin:secret@db.example.com:5432/cfiscal_avulsa_disposable';
     const response = await GET(new Request(endpoint));
     expect(response.status).toBe(503);
     expect(createCfiscalOperationalAccessProvider).not.toHaveBeenCalled();
@@ -90,16 +93,25 @@ describe('CFiscal Access Next request context: no real GoTrue claimed', () => {
   });
   it('requires original Auth verified ACTIVE user: no customer linked from browser data', async () => {
     getVerifiedRequestIdentity.mockResolvedValueOnce({ token: null, user: null });
-    const response = await POST(new Request(endpoint + '&customerId=owner-01&email=fake@example.invalid', { method: 'POST' }));
+    const response = await POST(
+      new Request(endpoint + '&customerId=owner-01&email=fake@example.invalid', { method: 'POST' }),
+    );
     expect(response.status).toBe(401);
     expect(AccessCustomerContractBridge).not.toHaveBeenCalled();
     expect(linkExisting).not.toHaveBeenCalled();
   });
   it('POST links only verified UID, and paid CNPJ reconsultation remains free', async () => {
-    const response = await POST(new Request(endpoint + '&customerId=untrusted-owner&email=other@example.invalid', { method: 'POST' }));
+    const response = await POST(
+      new Request(endpoint + '&customerId=untrusted-owner&email=other@example.invalid', {
+        method: 'POST',
+      }),
+    );
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
-      authorized: true, consultation: 'paid', amountCents: 0, role: 'customer',
+      authorized: true,
+      consultation: 'paid',
+      amountCents: 0,
+      role: 'customer',
     });
     expect(linkExisting).toHaveBeenCalledWith({ token: 'verified-access-cookie-token' });
     expect(resolve).toHaveBeenCalledWith({ token: 'verified-access-cookie-token' });
@@ -110,10 +122,13 @@ describe('CFiscal Access Next request context: no real GoTrue claimed', () => {
   });
   it('GET does not provision link, and another customer with no right owes R$15', async () => {
     resolve.mockResolvedValueOnce({
-      accountId: 'verified-uid-02', customerId: 'owner-02', email: 'second@example.invalid',
+      accountId: 'verified-uid-02',
+      customerId: 'owner-02',
+      email: 'second@example.invalid',
     });
     getVerifiedRequestIdentity.mockResolvedValueOnce({
-      token: 'verified-uid-02-session', user: { id: 'verified-uid-02' },
+      token: 'verified-uid-02-session',
+      user: { id: 'verified-uid-02' },
     });
     q.mockResolvedValueOnce({ rowCount: 0, rows: [] });
     const response = await GET(new Request(endpoint));
@@ -124,7 +139,9 @@ describe('CFiscal Access Next request context: no real GoTrue claimed', () => {
   });
   it('rejects mismatched principal ID from bridge and preserves no rights leakage', async () => {
     resolve.mockResolvedValueOnce({
-      accountId: 'someone-else', customerId: 'owner-01', email: 'wrong@example.invalid',
+      accountId: 'someone-else',
+      customerId: 'owner-01',
+      email: 'wrong@example.invalid',
     });
     const response = await GET(new Request(endpoint));
     expect(response.status).toBe(403);

@@ -67,8 +67,7 @@ export async function createCfiscalOperationalAccessProvider() {
     async getVerifiedRequestIdentity() {
       const { data: sessionData, error: sessionError } = await client.auth.getSession();
       const token = sessionData?.session?.access_token;
-      if (sessionError || typeof token !== 'string' || !token)
-        return { token: null, user: null };
+      if (sessionError || typeof token !== 'string' || !token) return { token: null, user: null };
       const checked = await client.auth.getUser(token);
       const user = checked.data?.user;
       if (checked.error || !user?.id || !user.email_confirmed_at)
