@@ -70,7 +70,7 @@ if (url) {
                 {
                   estadoItem: 'CALCULO_SIMULADO',
                   tribCalc: {
-                    IBSCBS: { gIBSCBS: { gCBS: { vCBS: '42.24' }, gIBS: { vIBS: '0.48' } } },
+                    IBSCBS: { gIBSCBS: { gCBS: { vCBS: '42.24' }, vIBS: '0.48' } },
                   },
                 },
               ],
