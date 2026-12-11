@@ -13,9 +13,10 @@ const pool=new Pool({connectionString:url,max:5});
 const schema=await readFile(resolve(dirname(fileURLToPath(import.meta.url)),'../tests/integration/fixtures/cfiscal-avulsa-postgres.sql'),'utf8');
 await pool.query(schema);
 const bankApproved=new Set(),mailbox=[];
-const app=await createCfiscalLabWeb({pool,identity:createDefaultCfiscalLabIdentity(),bankApproved,mailbox,port:Number(process.env.CFISCAL_LAB_PORT??0)});
+const app=await createCfiscalLabWeb({pool,identity:createDefaultCfiscalLabIdentity(),bankApproved,mailbox,port:Number(process.env.CFISCAL_LAB_PORT??0),engineCheckouts:{regular:process.env.CFISCAL_RTC_REGULAR_CHECKOUT,simples:process.env.CFISCAL_RTC_SIMPLES_CHECKOUT}});
 console.log('CFiscal demo web local:',app.baseUrl);
 console.log('Contas de teste: cliente@example.invalid / synthetic-password-01 | outro@example.invalid / synthetic-password-02');
+console.log('Cálculo exige checkout oficial fixado em CFISCAL_RTC_REGULAR_CHECKOUT/CFISCAL_RTC_SIMPLES_CHECKOUT e motor HTTP local ativo; sem isso retorna engine_unavailable.');
 console.log('Nenhuma rota web confirma pagamentos. Para aprovação SINTÉTICA no terminal: confirmar <ID-DO-PEDIDO>');
 const terminal=createInterface({input:process.stdin,output:process.stdout});
 terminal.on('line',async line=>{
