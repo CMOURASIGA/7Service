@@ -1,37 +1,233 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CFiscal | Consulta por CNPJ - Protótipo isolado</title>
-<style> :root{font-family:system-ui,Arial;color:#173047;background:#f4f7fa}*{box-sizing:border-box}body{margin:0}header{background:#003b73;color:white;padding:22px max(24px,calc((100% - 960px)/2))}main{max-width:960px;margin:28px auto;padding:0 20px}section{background:white;border:1px solid #d6e1e9;border-radius:12px;margin:18px 0;padding:22px}h1{font-size:1.55rem;margin:0}h2{font-size:1.2rem;margin:0 0 15px}p{line-height:1.6}label{display:block;font-weight:600;margin:12px 0 5px}input,select{width:100%;border:1px solid #bacbd8;border-radius:7px;padding:12px;font:inherit}button{border:0;border-radius:7px;padding:12px 18px;background:#003b73;color:white;font:inherit;font-weight:600;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}.muted{color:#4c6173;font-size:.92rem}.tag{display:inline-block;background:#e8edf2;color:#243d55;padding:6px 10px;border-radius:5px;font-size:.8rem;font-weight:700}.fee{font-size:1.7rem;font-weight:750}.warn{border-left:4px solid #b07124;padding-left:12px}.good{border-left:4px solid #177a63;padding-left:12px}.small{font-size:.85rem}#output{min-height:80px}footer{padding:14px;text-align:center;color:#536777} </style></head>
-<body><header><div class="tag">PROTÓTIPO LOCAL • SEM PAGAMENTO</div><h1>CFiscal | Consulta por CNPJ</h1><p>Demonstração dos textos e estados da consulta avulsa. Nenhum dado é transmitido ou salvo.</p></header>
-<main>
-<section><h2>1. Identificar o solicitante</h2><div class="grid"><div><label for="email">E-mail</label><input id="email" type="email" placeholder="nome@exemplo.com" autocomplete="off"></div><div><label for="cnpj">CNPJ</label><input id="cnpj" inputmode="numeric" placeholder="12.345.678/0001-99" autocomplete="off"></div></div>
-<p class="muted">A aplicação comercial exigirá autenticação do Access antes de consultar um CNPJ já liberado. Informar um e-mail não comprova identidade.</p>
-<label for="scenario">Cenário de demonstração (sem conexão com pagamentos)</label>
-<select id="scenario"><option value="new">Primeira consulta deste CNPJ</option><option value="pending">Primeiro pedido aguardando confirmação</option><option value="paid">Mesmo CNPJ já pago por esta conta autenticada</option><option value="other">Outro CNPJ ainda não liberado</option><option value="foreign">CNPJ pago por outra conta</option></select><button id="inspect" type="button">Ver texto da tela</button></section>
-<section aria-live="polite"><h2>2. Condição comercial</h2><div id="output"><p class="muted">Informe um e-mail e um CNPJ e selecione um cenário para visualizar a regra.</p></div></section>
-<section><h2>3. Após a autorização do Access</h2><p>Para a primeira consulta, o cliente verá o Pix de R$ 15,00 somente após criação do pedido. O comprovante enviado fica em análise. A liberação ocorre apenas após confirmação independente do crédito.</p><p>Com o mesmo CNPJ pago, <strong>todas as novas consultas são gratuitas</strong>. Abrir relatórios existentes também é gratuito. Um CNPJ diferente inicia sua própria compra de R$ 15,00.</p><p class="warn">A consulta fiscal pode exigir competência e documentos adicionais. A ferramenta não promete conclusão tributária somente com o número do CNPJ.</p></section>
-</main><footer>Protótipo sem API, sem Pix, sem convite, sem XML real e sem banco. Não é uma tela comercial publicada.</footer>
-<script>
-"use strict";
-const $=x=>document.getElementById(x);
-function norm(v){return v.replace(/\D/g,"");}
-$("inspect").onclick=()=>{
- const email=$("email").value.trim().toLowerCase(),cnpj=norm($("cnpj").value);
- const host=$("output");host.replaceChildren();
- function line(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;host.appendChild(n)}
- if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^[0-9]{14}$/.test(cnpj)){line("p","Informe um e-mail e um CNPJ com 14 dígitos válidos de formato.");return}
- const scenario=$("scenario").value;
- if(scenario==="new"||scenario==="other"||scenario==="foreign"){
-   line("p","Primeira consulta deste CNPJ para esta conta: R$ 15,00.","fee");
-   line("p","O pagamento será gerado via Pix por pedido, após a validação de identidade. Nenhum valor é cobrado nesta demonstração.");
-   if(scenario==="foreign")line("p","O pagamento de outro cliente não concede acesso a esta conta.");
- } else if(scenario==="pending"){
-   line("p","Pagamento pendente de confirmação independente.","warn");
-   line("p","O comprovante, quando enviado, não libera a consulta. O mesmo pedido deve ser consultado, sem gerar cobrança duplicada.");
- } else {
-   line("p","Reconsulta gratuita, sem novo Pix e sem consumir crédito.","good");
-   line("p","Este CNPJ já está liberado para a sua conta autenticada. Você pode consultar novamente ou abrir relatórios anteriores gratuitamente.");
- }
- line("p","CNPJ normalizado: "+cnpj,"muted");
-};
-</script></body></html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>CFiscal | Consulta por CNPJ - Protótipo isolado</title>
+    <style>
+      :root {
+        font-family: system-ui, Arial;
+        color: #173047;
+        background: #f4f7fa;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      header {
+        background: #003b73;
+        color: white;
+        padding: 22px max(24px, calc((100% - 960px) / 2));
+      }
+      main {
+        max-width: 960px;
+        margin: 28px auto;
+        padding: 0 20px;
+      }
+      section {
+        background: white;
+        border: 1px solid #d6e1e9;
+        border-radius: 12px;
+        margin: 18px 0;
+        padding: 22px;
+      }
+      h1 {
+        font-size: 1.55rem;
+        margin: 0;
+      }
+      h2 {
+        font-size: 1.2rem;
+        margin: 0 0 15px;
+      }
+      p {
+        line-height: 1.6;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin: 12px 0 5px;
+      }
+      input,
+      select {
+        width: 100%;
+        border: 1px solid #bacbd8;
+        border-radius: 7px;
+        padding: 12px;
+        font: inherit;
+      }
+      button {
+        border: 0;
+        border-radius: 7px;
+        padding: 12px 18px;
+        background: #003b73;
+        color: white;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 16px;
+      }
+      .muted {
+        color: #4c6173;
+        font-size: 0.92rem;
+      }
+      .tag {
+        display: inline-block;
+        background: #e8edf2;
+        color: #243d55;
+        padding: 6px 10px;
+        border-radius: 5px;
+        font-size: 0.8rem;
+        font-weight: 700;
+      }
+      .fee {
+        font-size: 1.7rem;
+        font-weight: 750;
+      }
+      .warn {
+        border-left: 4px solid #b07124;
+        padding-left: 12px;
+      }
+      .good {
+        border-left: 4px solid #177a63;
+        padding-left: 12px;
+      }
+      .small {
+        font-size: 0.85rem;
+      }
+      #output {
+        min-height: 80px;
+      }
+      footer {
+        padding: 14px;
+        text-align: center;
+        color: #536777;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="tag">PROTÓTIPO LOCAL • SEM PAGAMENTO</div>
+      <h1>CFiscal | Consulta por CNPJ</h1>
+      <p>
+        Demonstração dos textos e estados da consulta avulsa. Nenhum dado é transmitido ou salvo.
+      </p>
+    </header>
+    <main>
+      <section>
+        <h2>1. Identificar o solicitante</h2>
+        <div class="grid">
+          <div>
+            <label for="email">E-mail</label
+            ><input id="email" type="email" placeholder="nome@exemplo.com" autocomplete="off" />
+          </div>
+          <div>
+            <label for="cnpj">CNPJ</label
+            ><input
+              id="cnpj"
+              inputmode="numeric"
+              placeholder="12.345.678/0001-99"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+        <p class="muted">
+          A aplicação comercial exigirá autenticação do Access antes de consultar um CNPJ já
+          liberado. Informar um e-mail não comprova identidade.
+        </p>
+        <label for="scenario">Cenário de demonstração (sem conexão com pagamentos)</label>
+        <select id="scenario">
+          <option value="new">Primeira consulta deste CNPJ</option>
+          <option value="pending">Primeiro pedido aguardando confirmação</option>
+          <option value="paid">Mesmo CNPJ já pago por esta conta autenticada</option>
+          <option value="other">Outro CNPJ ainda não liberado</option>
+          <option value="foreign">CNPJ pago por outra conta</option></select
+        ><button id="inspect" type="button">Ver texto da tela</button>
+      </section>
+      <section aria-live="polite">
+        <h2>2. Condição comercial</h2>
+        <div id="output">
+          <p class="muted">
+            Informe um e-mail e um CNPJ e selecione um cenário para visualizar a regra.
+          </p>
+        </div>
+      </section>
+      <section>
+        <h2>3. Após a autorização do Access</h2>
+        <p>
+          Para a primeira consulta, o cliente verá o Pix de R$ 15,00 somente após criação do pedido.
+          O comprovante enviado fica em análise. A liberação ocorre apenas após confirmação
+          independente do crédito.
+        </p>
+        <p>
+          Com o mesmo CNPJ pago, <strong>todas as novas consultas são gratuitas</strong>. Abrir
+          relatórios existentes também é gratuito. Um CNPJ diferente inicia sua própria compra de R$
+          15,00.
+        </p>
+        <p class="warn">
+          A consulta fiscal pode exigir competência e documentos adicionais. A ferramenta não
+          promete conclusão tributária somente com o número do CNPJ.
+        </p>
+      </section>
+    </main>
+    <footer>
+      Protótipo sem API, sem Pix, sem convite, sem XML real e sem banco. Não é uma tela comercial
+      publicada.
+    </footer>
+    <script>
+      'use strict';
+      const $ = (x) => document.getElementById(x);
+      function norm(v) {
+        return v.replace(/\D/g, '');
+      }
+      $('inspect').onclick = () => {
+        const email = $('email').value.trim().toLowerCase(),
+          cnpj = norm($('cnpj').value);
+        const host = $('output');
+        host.replaceChildren();
+        function line(tag, text, cls) {
+          const n = document.createElement(tag);
+          n.textContent = text;
+          if (cls) n.className = cls;
+          host.appendChild(n);
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^[0-9]{14}$/.test(cnpj)) {
+          line('p', 'Informe um e-mail e um CNPJ com 14 dígitos válidos de formato.');
+          return;
+        }
+        const scenario = $('scenario').value;
+        if (scenario === 'new' || scenario === 'other' || scenario === 'foreign') {
+          line('p', 'Primeira consulta deste CNPJ para esta conta: R$ 15,00.', 'fee');
+          line(
+            'p',
+            'O pagamento será gerado via Pix por pedido, após a validação de identidade. Nenhum valor é cobrado nesta demonstração.',
+          );
+          if (scenario === 'foreign')
+            line('p', 'O pagamento de outro cliente não concede acesso a esta conta.');
+        } else if (scenario === 'pending') {
+          line('p', 'Pagamento pendente de confirmação independente.', 'warn');
+          line(
+            'p',
+            'O comprovante, quando enviado, não libera a consulta. O mesmo pedido deve ser consultado, sem gerar cobrança duplicada.',
+          );
+        } else {
+          line('p', 'Reconsulta gratuita, sem novo Pix e sem consumir crédito.', 'good');
+          line(
+            'p',
+            'Este CNPJ já está liberado para a sua conta autenticada. Você pode consultar novamente ou abrir relatórios anteriores gratuitamente.',
+          );
+        }
+        line('p', 'CNPJ normalizado: ' + cnpj, 'muted');
+      };
+    </script>
+  </body>
+</html>
