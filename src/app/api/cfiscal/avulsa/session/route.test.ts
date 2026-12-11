@@ -15,7 +15,6 @@ import {
   assertCfiscalOperationalAccessLabConfig,
   createCfiscalOperationalAccessProvider,
 } from '@/lib/auth/cfiscal-operational-provider';
-// @ts-expect-error lab bridge intentionally ships without TS declarations
 import { AccessCustomerContractBridge } from '@/lib/cfiscal/avulsa/access-auth-contract-bridge.mjs';
 import { GET, POST } from './route';
 
