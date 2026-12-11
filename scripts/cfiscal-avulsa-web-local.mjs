@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
-import { CfiscalSyntheticStatementReconciler, createLabOperator } from '../src/lib/cfiscal/avulsa/cfiscal-synthetic-statement.mjs';
+import {
+  CfiscalSyntheticStatementReconciler,
+  createLabOperator,
+} from '../src/lib/cfiscal/avulsa/cfiscal-synthetic-statement.mjs';
 import {
   createCfiscalLabWeb,
   createDefaultCfiscalLabIdentity,
@@ -27,7 +30,10 @@ const schema = await readFile(
 await pool.query(schema);
 const mailbox = [];
 const operator = createLabOperator();
-const reconciler = new CfiscalSyntheticStatementReconciler({ pool, operatorSecret: operator.secret });
+const reconciler = new CfiscalSyntheticStatementReconciler({
+  pool,
+  operatorSecret: operator.secret,
+});
 const app = await createCfiscalLabWeb({
   pool,
   identity: createDefaultCfiscalLabIdentity(),
@@ -84,16 +90,26 @@ terminal.on('line', async (line) => {
       return;
     }
     if (verb === 'extrato') {
-      const orderId = value, creditId = other, txid = third;
-      const amountCents = Number(fourth), status = fifth;
-      if (!/^[a-zA-Z0-9-]{4,160}$/.test(creditId ?? '') ||
-          !Number.isSafeInteger(amountCents) || !['pending', 'settled'].includes(status))
+      const orderId = value,
+        creditId = other,
+        txid = third;
+      const amountCents = Number(fourth),
+        status = fifth;
+      if (
+        !/^[a-zA-Z0-9-]{4,160}$/.test(creditId ?? '') ||
+        !Number.isSafeInteger(amountCents) ||
+        !['pending', 'settled'].includes(status)
+      )
         throw Error('lancamento_sintetico_invalido');
       const result = await reconciler.record({
         operator: operator.credential,
         entry: {
-          orderId, creditId, statementId: 'extrato-sintetico-local',
-          txid, amountCents, status,
+          orderId,
+          creditId,
+          statementId: 'extrato-sintetico-local',
+          txid,
+          amountCents,
+          status,
           creditedAt: status === 'settled' ? new Date().toISOString() : null,
         },
       });
@@ -102,11 +118,19 @@ terminal.on('line', async (line) => {
     }
     if (verb === 'conciliar') {
       const result = await reconciler.reconcile({
-        operator: operator.credential, orderId: value,
-        creditId: other, service: app.service,
+        operator: operator.credential,
+        orderId: value,
+        creditId: other,
+        service: app.service,
       });
-      console.log('Conciliação auditada:', result.replayed ? 'já confirmada' : 'confirmada',
-        'pedido:', value, 'referência:', other);
+      console.log(
+        'Conciliação auditada:',
+        result.replayed ? 'já confirmada' : 'confirmada',
+        'pedido:',
+        value,
+        'referência:',
+        other,
+      );
       return;
     }
     if (verb === 'convidar') {

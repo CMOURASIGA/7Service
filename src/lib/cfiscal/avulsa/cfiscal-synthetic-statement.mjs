@@ -11,7 +11,10 @@ const statuses = new Set(['pending', 'settled']);
 export class CfiscalSyntheticStatementReconciler {
   constructor({ pool, operatorSecret, operatorId = 'cfiscal-lab-operator' }) {
     valid(pool?.connect && pool?.query, 'postgres_isolado_obrigatorio');
-    valid(typeof operatorSecret === 'string' && operatorSecret.length >= 32, 'operador_nao_configurado');
+    valid(
+      typeof operatorSecret === 'string' && operatorSecret.length >= 32,
+      'operador_nao_configurado',
+    );
     valid(typeof operatorId === 'string' && operatorId.length >= 3, 'operador_invalido');
     this.pool = pool;
     this.secret = Buffer.from(operatorSecret);
@@ -38,11 +41,15 @@ export class CfiscalSyntheticStatementReconciler {
     valid(entry && typeof entry === 'object', 'lancamento_invalido');
     const { creditId, statementId, orderId, txid, amountCents, status, creditedAt = null } = entry;
     valid(
-      [creditId, statementId, orderId, txid].every((v) => typeof v === 'string' && v.length > 0 && v.length <= 160) &&
-      Number.isSafeInteger(amountCents) && amountCents >= 0 &&
-      statuses.has(status) &&
-      (status === 'pending' ? creditedAt === null :
-        typeof creditedAt === 'string' && Number.isFinite(Date.parse(creditedAt))),
+      [creditId, statementId, orderId, txid].every(
+        (v) => typeof v === 'string' && v.length > 0 && v.length <= 160,
+      ) &&
+        Number.isSafeInteger(amountCents) &&
+        amountCents >= 0 &&
+        statuses.has(status) &&
+        (status === 'pending'
+          ? creditedAt === null
+          : typeof creditedAt === 'string' && Number.isFinite(Date.parse(creditedAt))),
       'lancamento_invalido',
     );
     // Não atualiza lançamentos: uma referência não pode virar outro valor ou outro pedido.
@@ -55,7 +62,12 @@ export class CfiscalSyntheticStatementReconciler {
       );
     } catch (e) {
       if (e.code === '23505') {
-        await this.audit({ event: 'statement_duplicate_rejected', orderId, creditId, reason: 'duplicate_credit_reference' });
+        await this.audit({
+          event: 'statement_duplicate_rejected',
+          orderId,
+          creditId,
+          reason: 'duplicate_credit_reference',
+        });
         throw Error('referencia_de_credito_duplicada');
       }
       throw e;
@@ -63,9 +75,22 @@ export class CfiscalSyntheticStatementReconciler {
     await this.audit({ event: 'statement_recorded', orderId, creditId, reason: status });
     return { status: 'recorded', creditId, statementId };
   }
-  async verify({ orderId, creditId, txid, amountCents, source, statementId, creditedAt, reviewers }) {
-    if (source !== 'bank_statement_sandbox' || !statementId ||
-        new Set(reviewers).size < 2 || !reviewers.every((r) => typeof r === 'string' && r.length > 2))
+  async verify({
+    orderId,
+    creditId,
+    txid,
+    amountCents,
+    source,
+    statementId,
+    creditedAt,
+    reviewers,
+  }) {
+    if (
+      source !== 'bank_statement_sandbox' ||
+      !statementId ||
+      new Set(reviewers).size < 2 ||
+      !reviewers.every((r) => typeof r === 'string' && r.length > 2)
+    )
       return false;
     const q = await this.pool.query(
       `SELECT credit_id,order_id,statement_id,txid,amount_cents,status,credited_at
@@ -73,23 +98,46 @@ export class CfiscalSyntheticStatementReconciler {
       [creditId],
     );
     const c = one(q);
-    if (!c || c.status !== 'settled' || c.order_id !== orderId || c.statement_id !== statementId ||
-        c.txid !== txid || c.amount_cents !== amountCents || c.amount_cents !== 1500 ||
-        !c.credited_at || new Date(c.credited_at).toISOString() !== new Date(creditedAt).toISOString())
+    if (
+      !c ||
+      c.status !== 'settled' ||
+      c.order_id !== orderId ||
+      c.statement_id !== statementId ||
+      c.txid !== txid ||
+      c.amount_cents !== amountCents ||
+      c.amount_cents !== 1500 ||
+      !c.credited_at ||
+      new Date(c.credited_at).toISOString() !== new Date(creditedAt).toISOString()
+    )
       return false;
-    const order = one(await this.pool.query(
-      'SELECT id,txid,amount_cents,state FROM cfiscal_avulsa_lab.orders WHERE id=$1',
-      [orderId],
-    ));
-    return Boolean(order && order.txid === c.txid && order.amount_cents === 1500 &&
-      (order.state === 'pending' || order.state === 'paid'));
+    const order = one(
+      await this.pool.query(
+        'SELECT id,txid,amount_cents,state FROM cfiscal_avulsa_lab.orders WHERE id=$1',
+        [orderId],
+      ),
+    );
+    return Boolean(
+      order &&
+      order.txid === c.txid &&
+      order.amount_cents === 1500 &&
+      (order.state === 'pending' || order.state === 'paid'),
+    );
   }
-  async reconcile({ operator, orderId, creditId, service, reviewers = ['lab-auditor-a', 'lab-auditor-b'] }) {
+  async reconcile({
+    operator,
+    orderId,
+    creditId,
+    service,
+    reviewers = ['lab-auditor-a', 'lab-auditor-b'],
+  }) {
     this.authorize(operator);
     valid(service?.settle, 'servico_comercial_obrigatorio');
-    const entry = one(await this.pool.query(
-      'SELECT * FROM cfiscal_avulsa_lab.statement_credits WHERE credit_id=$1', [creditId],
-    ));
+    const entry = one(
+      await this.pool.query(
+        'SELECT * FROM cfiscal_avulsa_lab.statement_credits WHERE credit_id=$1',
+        [creditId],
+      ),
+    );
     valid(entry, 'credito_nao_encontrado');
     const reasons = [
       entry.order_id !== orderId && 'pedido_divergente',
@@ -123,9 +171,15 @@ export class CfiscalSyntheticStatementReconciler {
         event: 'reconciliation_rejected',
         orderId,
         creditId,
-        reason: ['credito_divergente', 'credito_reutilizado', 'credito_duplicado',
-          'cnpj_ja_liberado', 'credito_sem_confirmacao_independente'].includes(e.message)
-          ? e.message : 'confirmation_rejected',
+        reason: [
+          'credito_divergente',
+          'credito_reutilizado',
+          'credito_duplicado',
+          'cnpj_ja_liberado',
+          'credito_sem_confirmacao_independente',
+        ].includes(e.message)
+          ? e.message
+          : 'confirmation_rejected',
       });
       throw e;
     }
