@@ -71,8 +71,10 @@ async function run(request: Request, link: boolean) {
     } finally {
       await pool.end();
     }
-  } catch {
-    // Never leak credentials, account IDs or connection diagnostics to customers.
+  } catch (error) {
+    // No details in HTTP. Tests may inspect a sanitized error class only.
+    if (process.env.VITEST === 'true')
+      console.error('CFISCAL_REQUEST_TEST_ERROR', error instanceof Error ? error.message : 'unknown');
     return json({ authorized: false }, 503);
   }
 }
