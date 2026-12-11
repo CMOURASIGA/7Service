@@ -1,7 +1,6 @@
 import { createServer } from 'node:http';
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import { URL } from 'node:url';
-import { Pool } from 'pg';
 import { ConsultaAvulsaPostgres } from './consulta-avulsa-postgres.mjs';
 import { AccessCustomerLabIdentity } from './access-customer-lab-identity.mjs';
 
