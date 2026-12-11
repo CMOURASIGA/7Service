@@ -2,7 +2,7 @@
  * Adaptadores transacionais persistentes e controle Access são obrigatórios antes de uso real.
  */
 export class ConsultaAvulsaIsolada {
-  constructor({clock=()=>Date.now(),verifyCredit=()=>false}={}) {this.clock=clock;this.verifyCredit=verifyCredit;this.orders=new Map();this.credits=new Map();this.reports=new Map();this.invites=new Map();this.audit=[];}
+  constructor({clock=()=>Date.now(),verifyCredit=()=>false}={}) {this.clock=clock;this.verifyCredit=verifyCredit;this.orders=new Map();this.accessByOwnerCnpj=new Map();this.credits=new Map();this.reports=new Map();this.invites=new Map();this.audit=[];}
   static normalizeEmail(x){const v=String(x||"").trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))throw Error("email_invalido");return v;}
   static normalizeCnpj(x){const v=String(x||"").replace(/\D/g,"");if(!/^\d{14}$/.test(v))throw Error("cnpj_invalido");return v;}
   static check(x,reason){if(!x)throw Error(reason);}
@@ -10,12 +10,20 @@ export class ConsultaAvulsaIsolada {
   order({customerId,email,cnpj,requestId}) {
     ConsultaAvulsaIsolada.check(customerId&&requestId,"identidade_ou_idempotencia_ausente");
     const owner=String(customerId),normalized=ConsultaAvulsaIsolada.normalizeEmail(email),taxId=ConsultaAvulsaIsolada.normalizeCnpj(cnpj),id=String(requestId);
+    const key=owner+":"+taxId;
     const prior=this.orders.get(id);
-    if(prior){ConsultaAvulsaIsolada.check(prior.owner===owner&&prior.email===normalized&&prior.cnpj===taxId,"idempotencia_conflitante");return {...prior};}
-    const completed=[...this.reports.values()].some(r=>r.owner===owner&&r.cnpj===taxId&&r.status==="completed");
-    const type=completed?"reconsulta":"primeira_consulta",amountCents=completed?1000:1500;
-    const v={id,owner,email:normalized,cnpj:taxId,type,amountCents,status:"awaiting_payment",pix:null,receipt:null,entitlement:null,createdAt:this.clock()};
-    this.orders.set(id,v);this.audit.push({event:"order_created",id,amountCents});return {...v};
+    if(prior){
+      ConsultaAvulsaIsolada.check(prior.owner===owner&&prior.email===normalized&&prior.cnpj===taxId,"idempotencia_conflitante");
+      return {...prior};
+    }
+    const paid=this.accessByOwnerCnpj.get(key);
+    if(paid){
+      return {type:"reconsulta_gratuita",status:"authorized",amountCents:0,pix:null,orderId:paid.orderId,owner,cnpj:taxId,newOrder:false};
+    }
+    const pending=[...this.orders.values()].find(o=>o.owner===owner&&o.cnpj===taxId&&o.status==="awaiting_payment");
+    if(pending)return {...pending,newOrder:false};
+    const v={id,owner,email:normalized,cnpj:taxId,type:"primeira_consulta",amountCents:1500,status:"awaiting_payment",pix:null,receipt:null,entitlement:null,createdAt:this.clock()};
+    this.orders.set(id,v);this.audit.push({event:"order_created",id,amountCents:1500});return {...v,newOrder:true};
   }
   pixIntent({orderId,txid,amountCents,expiresAt,provider="sandbox"}) {
     const o=this.orders.get(orderId);ConsultaAvulsaIsolada.check(o,"pedido_inexistente");
@@ -43,8 +51,11 @@ export class ConsultaAvulsaIsolada {
     if(source==="manual_bank_statement"){
       ConsultaAvulsaIsolada.check(bankStatementId&&new Set(reviewers).size>=2,"conciliacao_manual_sem_dupla_auditoria");
     }
+    const key=o.owner+":"+o.cnpj;
+    ConsultaAvulsaIsolada.check(!this.accessByOwnerCnpj.has(key),"cnpj_ja_liberado");
     const claimed=this.credits.get(creditId);ConsultaAvulsaIsolada.check(!claimed||claimed===orderId,"credito_reutilizado");
     this.credits.set(creditId,orderId);
+    this.accessByOwnerCnpj.set(key,{orderId,creditId});
     const entitlement={id:"right:"+orderId,owner:o.owner,cnpj:o.cnpj,orderId,creditId,status:"available"};
     o.entitlement=entitlement;o.status="paid";
     this.audit.push({event:"independent_credit_confirmed",source,orderId,creditId,bankStatementId:bankStatementId||null});
@@ -70,17 +81,19 @@ export class ConsultaAvulsaIsolada {
     const o=this.orders.get(orderId);ConsultaAvulsaIsolada.check(o?.status==="paid","pagamento_nao_confirmado");
     ConsultaAvulsaIsolada.check(principal?.authenticated===true&&principal.owner===o.owner,"acesso_negado");
     ConsultaAvulsaIsolada.check(ConsultaAvulsaIsolada.normalizeCnpj(cnpj)===o.cnpj,"cnpj_nao_autorizado");
-    const existing=this.reports.get(orderId);if(existing)return {...existing};
-    if(!sourceData||sourceData.cnpj!==o.cnpj||!sourceData.competence||!sourceData.documentsVerified){
+    ConsultaAvulsaIsolada.check(this.accessByOwnerCnpj.get(o.owner+":"+o.cnpj)?.orderId===orderId,"direito_nao_confirmado");
+    // Reabrir o relatório não cria consulta; um novo reportId indica reconsulta gratuita.
+    const existing=reportId?this.reports.get(reportId):null;
+    if(existing){ConsultaAvulsaIsolada.check(existing.owner===o.owner&&existing.cnpj===o.cnpj&&existing.orderId===orderId,"relatorio_conflitante");return {...existing};}
+    if(!sourceData||ConsultaAvulsaIsolada.normalizeCnpj(sourceData.cnpj)!==o.cnpj||!sourceData.competence||!sourceData.documentsVerified){
       return {status:"awaiting_fiscal_data",orderId,required:["competencia","documentacao_fiscal_verificavel"]};
     }
-    ConsultaAvulsaIsolada.check(o.entitlement?.status==="available","direito_ja_utilizado");
     ConsultaAvulsaIsolada.check(reportId,"relatorio_sem_id");
     const report={id:reportId,orderId,owner:o.owner,cnpj:o.cnpj,status:"completed",competence:sourceData.competence,summary:sourceData.summary||"Conferência documental limitada",limitations:"CNPJ isolado não determina tributação ou conformidade; resultado condicionado aos documentos e regras aplicáveis."};
-    this.reports.set(orderId,report);o.entitlement.status="consumed";this.audit.push({event:"consultation_completed",orderId});return {...report};
+    this.reports.set(reportId,report);this.audit.push({event:"consultation_completed_free_after_first_payment",orderId,reportId});return {...report};
   }
-  view({orderId,principal,cnpj}){
-    const r=this.reports.get(orderId);ConsultaAvulsaIsolada.check(r,"relatorio_inexistente");
+  view({reportId,principal,cnpj}){
+    const r=this.reports.get(reportId);ConsultaAvulsaIsolada.check(r,"relatorio_inexistente");
     ConsultaAvulsaIsolada.check(principal?.authenticated===true&&principal.owner===r.owner&&ConsultaAvulsaIsolada.normalizeCnpj(cnpj)===r.cnpj,"acesso_negado");
     return {...r};
   }
