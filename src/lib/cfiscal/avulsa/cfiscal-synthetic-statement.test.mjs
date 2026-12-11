@@ -143,6 +143,13 @@ test('liquidado R$15 com referência exclusiva libera um direito e convite, segu
   assert.equal(resultWeb.data.report, null);
   const other = await api(login.cookie, 'order', { cnpj: '00000000000272' });
   assert.equal(other.data.amountCents, 1500);
+  const receipt = await api(login.cookie, 'receipt', { orderId: other.data.orderId });
+  assert.equal(receipt.status, 202);
+  assert.equal(receipt.data.status, 'pending_independent_confirmation');
+  assert.equal((await api(login.cookie, 'status', { cnpj: '00000000000272' })).data.status, 'pending');
+  assert.equal((await api(login.cookie, 'report', {
+    cnpj: '00000000000272', competence: '2027-03', sampleId: '201',
+  })).status, 403);
   const rights = await pool.query('SELECT count(*)::int AS count FROM cfiscal_avulsa_lab.rights');
   assert.equal(rights.rows[0].count, 1);
   const credits = await pool.query('SELECT count(*)::int AS count FROM cfiscal_avulsa_lab.credits');
