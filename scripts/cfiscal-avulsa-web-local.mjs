@@ -19,7 +19,7 @@ console.log('Contas de teste: cliente@example.invalid / synthetic-password-01 | 
 console.log('Nenhuma rota web confirma pagamentos. Para aprovação SINTÉTICA no terminal: confirmar <ID-DO-PEDIDO>');
 const terminal=createInterface({input:process.stdin,output:process.stdout});
 terminal.on('line',async line=>{
- const [verb,orderId]=line.trim().split(/\\s+/);
+ const [verb,orderId]=line.trim().split(/\s+/);
  if(verb!=='confirmar'||!orderId){console.log('Comando permitido: confirmar <ID-DO-PEDIDO>');return;}
  try{
   const q=await pool.query("SELECT id,txid,amount_cents,state FROM cfiscal_avulsa_lab.orders WHERE id=$1",[orderId]);
