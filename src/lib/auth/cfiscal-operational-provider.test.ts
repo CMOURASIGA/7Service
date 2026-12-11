@@ -112,6 +112,60 @@ describe('Access operational adapter: config and original SSR client contract, N
     expect(signInWithPassword).toHaveBeenCalledTimes(1);
   });
 
+  it('validates SSR cookie token by original getUser and ACTIVE Access identity', async () => {
+    const getSession = vi.fn().mockResolvedValue({
+      data: { session: { access_token: 'synthetic-local-cookie' } }, error: null,
+    });
+    const getUser = vi.fn().mockResolvedValue({
+      data: { user: {
+        id: 'active-user-stable', email: 'client@example.invalid',
+        email_confirmed_at: '2026-12-11T19:30:00.000Z',
+      } }, error: null,
+    });
+    const maybeSingle = vi.fn().mockResolvedValue({
+      data: { id: 'active-identity', status: 'ACTIVE' }, error: null,
+    });
+    const eq = vi.fn().mockReturnValue({ maybeSingle });
+    const select = vi.fn().mockReturnValue({ eq });
+    const from = vi.fn().mockReturnValue({ select });
+    vi.mocked(createClient).mockResolvedValue({
+      auth: { getSession, getUser }, from,
+    } as never);
+    const provider = await createCfiscalOperationalAccessProvider();
+    const session = await provider.getVerifiedRequestIdentity();
+    expect(session).toMatchObject({
+      token: 'synthetic-local-cookie',
+      user: { id: 'active-user-stable', identityId: 'active-identity' },
+    });
+    expect(getUser).toHaveBeenCalledExactlyOnceWith('synthetic-local-cookie');
+    expect(from).toHaveBeenCalledExactlyOnceWith('identities');
+    expect(eq).toHaveBeenCalledExactlyOnceWith('auth_user_id', 'active-user-stable');
+  });
+
+  it('refuses pending invitation, unverified e-mail and expired SSR token', async () => {
+    const getSession = vi.fn().mockResolvedValue({
+      data: { session: { access_token: 'synthetic-local-cookie' } }, error: null,
+    });
+    const getUser = vi.fn().mockResolvedValue({
+      data: { user: {
+        id: 'pending-user', email_confirmed_at: '2026-12-11T19:30:00.000Z',
+      } }, error: null,
+    });
+    const maybeSingle = vi.fn().mockResolvedValue({
+      data: { id: 'pending-identity', status: 'PENDING_INVITE' }, error: null,
+    });
+    const eq = vi.fn().mockReturnValue({ maybeSingle });
+    const select = vi.fn().mockReturnValue({ eq });
+    const from = vi.fn().mockReturnValue({ select });
+    vi.mocked(createClient).mockResolvedValue({ auth: { getSession, getUser }, from } as never);
+    const provider = await createCfiscalOperationalAccessProvider();
+    expect((await provider.getVerifiedRequestIdentity()).user).toBeNull();
+    getUser.mockResolvedValueOnce({ data: { user: null }, error: { message: 'expired' } });
+    expect((await provider.getVerifiedRequestIdentity()).user).toBeNull();
+    getUser.mockResolvedValueOnce({ data: { user: { id: 'pending-user' } }, error: null });
+    expect((await provider.getVerifiedRequestIdentity()).user).toBeNull();
+  });
+
   it('does not introduce signUp/admin.createUser and fails closed until original invite activation exists', async () => {
     const signUp = vi.fn(),
       createUser = vi.fn();
