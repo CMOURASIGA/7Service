@@ -2,7 +2,7 @@ name: 7Service develop quality gates
 
 on:
   push:
-    branches: [develop]
+    branches: [develop, feat/cfiscal-consulta-avulsa-isolada-20261211]
   pull_request:
     branches: [develop]
 
