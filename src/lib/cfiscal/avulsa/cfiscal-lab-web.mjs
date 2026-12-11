@@ -38,6 +38,23 @@ export async function createCfiscalLabWeb({
   });
   const provisioner = new CfiscalLabProvisioner({ pool, identity, mailbox });
   await provisioner.restore();
+  // Somente dados fictícios injetados pelo launcher no processo local.
+  let localDemoInvitation = null;
+  const setDemoInvitation = (invitation) => {
+    if (invitation?.email !== 'novo@example.invalid' ||
+        invitation?.cnpj !== '00000000000191' ||
+        !/^[a-f0-9]{64}$/.test(invitation.token ?? ''))
+      throw Error('demo_invite_must_be_synthetic');
+    localDemoInvitation = invitation;
+  };
+  const renderHome = () => {
+    if (!localDemoInvitation) return html;
+    return html
+      .replace('id="email" placeholder=', 'id="email" value="novo@example.invalid" placeholder=')
+      .replace('id="inviteToken" placeholder=', 'id="inviteToken" value="' + localDemoInvitation.token + '" placeholder=')
+      .replace('Entre com uma das contas locais de teste.',
+        'CFISCAL DEMONSTRACAO SINTETICA: crédito fictício de R$ 15 conciliado e convite local preparado. Defina sua senha no campo "Crie sua senha", clique em criar conta, depois informe essa senha no campo de login e entre. Motor fiscal oficial indisponível neste modo.');
+  };
   const cookies = new Map(); // laboratory browser sessions only; no admin session accepted.
   const json = (res, status, data, headers = {}) => {
     res.writeHead(status, {
@@ -61,7 +78,7 @@ export async function createCfiscalLabWeb({
           'content-security-policy':
             "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
         });
-        res.end(html);
+        res.end(renderHome());
         return;
       }
       if (req.method !== 'POST' || !pathname.startsWith('/api/')) throw deny('not_found', 404);
@@ -285,6 +302,7 @@ export async function createCfiscalLabWeb({
     service,
     provisioning: provisioner,
     accessBridge,
+    setDemoInvitation,
     baseUrl: `http://127.0.0.1:${server.address().port}`,
     close: () => new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve()))),
   };
