@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 
 export const CFISCAL_RTC_PINS = Object.freeze({
   regular: 'f1eebd7ce3157423b1a6aaca7dc1d6c3395452c4',
