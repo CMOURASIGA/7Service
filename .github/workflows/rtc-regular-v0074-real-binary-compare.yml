@@ -21,8 +21,8 @@ jobs:
     env:
       RTC_COMPARE_VERSION: ${{ matrix.version }}
       RTC_COMPARE_SHA: ${{ matrix.sha }}
-      RTC_COMPARE_CHECKOUT: ${{ runner.temp }}/official-rtc-regular
-      RTC_COMPARE_OUTPUT: ${{ runner.temp }}/rtc-comparison/${{ matrix.version }}.json
+      RTC_COMPARE_CHECKOUT: /tmp/official-rtc-regular
+      RTC_COMPARE_OUTPUT: /tmp/rtc-comparison/${{ matrix.version }}.json
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,7 +70,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rtc-regular-${{ matrix.version }}-evidence
-          path: ${{ runner.temp }}/rtc-comparison/${{ matrix.version }}.json
+          path: /tmp/rtc-comparison/${{ matrix.version }}.json
           if-no-files-found: warn
           retention-days: 14
 
