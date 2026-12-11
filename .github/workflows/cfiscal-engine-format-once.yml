@@ -1,0 +1,33 @@
+name: CFiscal one-time engine formatting
+on:
+  push:
+    branches:
+      - feat/cfiscal-consulta-avulsa-isolada-20261211
+permissions:
+  contents: write
+jobs:
+  format-engine-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Formatar somente adaptador fiscal
+        run: |
+          npx prettier --write src/lib/cfiscal/avulsa/cfiscal-existing-engine.mjs
+          git diff --name-only | tee /tmp/fiscal-format-files
+          if grep -v '^src/lib/cfiscal/avulsa/cfiscal-existing-engine.mjs$' /tmp/fiscal-format-files; then exit 1; fi
+      - name: Commit pontual
+        run: |
+          git config user.name 'cfiscal-ci-format'
+          git config user.email 'cfiscal-format@users.noreply.github.com'
+          git add src/lib/cfiscal/avulsa/cfiscal-existing-engine.mjs
+          if ! git diff --cached --quiet; then
+            git commit -m 'style(cfiscal): formatar exclusivamente adaptador RTC'
+            git push origin HEAD:feat/cfiscal-consulta-avulsa-isolada-20261211
+          fi
