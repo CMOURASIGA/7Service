@@ -64,8 +64,14 @@ export const APPROVED_SAMPLES = Object.freeze({
 });
 const normalize = (value) => String(value ?? '').replace(/\D/g, '');
 const numericCents = (value) => {
-  if (!/^(?:0|[1-9]\d{0,15})(?:\.\d{1,2})?$/.test(String(value ?? ''))) return null;
-  return Math.round(Number(value) * 100);
+  const match = /^(0|[1-9]\\d{0,15})(?:\\.(\\d{1,24}))?$/.exec(String(value ?? ''));
+  if (!match) return null;
+  const fraction = match[2] ?? '';
+  // BigDecimal do RTC pode serializar centavos como 42.2400000.
+  // Não arredondar frações não nulas depois da segunda casa.
+  if (/[1-9]/.test(fraction.slice(2))) return null;
+  const cents = Number(match[1]) * 100 + Number((fraction + '00').slice(0, 2));
+  return Number.isSafeInteger(cents) ? cents : null;
 };
 export function samplePayload(sampleId, cnpj, competence) {
   const sample = APPROVED_SAMPLES[String(sampleId)];
