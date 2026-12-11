@@ -110,3 +110,22 @@ test('HTTP 200 com item pendente ou campos ausentes nunca gera cálculo', async 
   });
   assert.equal(p3.status, 'engine_unavailable');
 });
+
+test('BigDecimal com zeros após centavos preserva valores sem arredondamento', async () => {
+  const p = { sampleId: '101', cnpj: '00000000000191', competence: '2027-03', contractStub: true };
+  const response = (cbs, ibs) => async () => ({
+    ok: true,
+    json: async () => ({
+      objetos: [{
+        estadoItem: 'CALCULO_SIMULADO',
+        tribCalc: { IBSCBS: { gIBSCBS: { gCBS: { vCBS: cbs }, vIBS: ibs } } },
+      }],
+    }),
+  });
+  const valid = await runExistingCfiscalEngine({ ...p, fetchImpl: response('42.24000000', '0.48000000') });
+  assert.equal(valid.status, 'contract_test_only');
+  assert.equal(valid.motorCbsCents, 4224);
+  assert.equal(valid.motorIbsCents, 48);
+  const invalid = await runExistingCfiscalEngine({ ...p, fetchImpl: response('42.241', '0.48') });
+  assert.equal(invalid.status, 'engine_insufficient');
+});
