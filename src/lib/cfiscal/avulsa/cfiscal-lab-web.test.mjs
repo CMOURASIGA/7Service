@@ -4,11 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCfiscalLabWeb,createDefaultCfiscalLabIdentity } from './cfiscal-lab-web.mjs';
+import { runExistingCfiscalEngine } from './cfiscal-existing-engine.mjs';
 const url=process.env.CFISCAL_AVULSA_LAB_PG_URL;
 if(process.env.CFISCAL_AVULSA_LAB_REQUIRED==='true'&&!url)throw Error('postgres_lab_obrigatorio_sem_skip');
 const host=url?new URL(url).hostname:'';
 if(url&&!['127.0.0.1','localhost','::1'].includes(host))throw Error('somente_postgres_loopback');
-let pool,app,approved,mailbox;
+let pool,app,approved,mailbox,engineCalls=0;
 async function api(cookie,action,body={}) {
  const r=await fetch(app.baseUrl+'/api/'+action,{method:'POST',headers:{'content-type':'application/json',...(cookie?{cookie}: {})},body:JSON.stringify(body),redirect:'manual'});
  return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};
@@ -21,7 +22,9 @@ if(url){
   await pool.query('TRUNCATE cfiscal_avulsa_lab.audit,cfiscal_avulsa_lab.outbox,cfiscal_avulsa_lab.invites,cfiscal_avulsa_lab.reports,cfiscal_avulsa_lab.receipts,cfiscal_avulsa_lab.rights,cfiscal_avulsa_lab.credits,cfiscal_avulsa_lab.orders RESTART IDENTITY CASCADE');
   process.env.CFISCAL_AVULSA_WEB_LAB_ENABLED='true';
   approved=new Set();mailbox=[];
-  app=await createCfiscalLabWeb({pool,identity:createDefaultCfiscalLabIdentity(),bankApproved:approved,mailbox});
+  app=await createCfiscalLabWeb({pool,identity:createDefaultCfiscalLabIdentity(),bankApproved:approved,mailbox,
+  engineEvaluator:async args=>{engineCalls++;return runExistingCfiscalEngine({...args,contractStub:true,fetchImpl:async()=>({ok:true,json:async()=>({objetos:[{estadoItem:'CALCULO_SIMULADO',tribCalc:{IBSCBS:{gIBSCBS:{gCBS:{vCBS:'42.24'},gIBS:{vIBS:'0.48'}}}}}]})})});}
+  });
  });
  after(async()=>{await app?.close();await pool?.end();delete process.env.CFISCAL_AVULSA_WEB_LAB_ENABLED;});
 }
@@ -34,10 +37,10 @@ test('HTTP: 2 contas, pedido R$15, comprovante pendente, crédito independente, 
  const page=await fetch(app.baseUrl+'/');assert.equal(page.status,200);assert.match(await page.text(),/AMBIENTE ISOLADO/);
  const c1=await login('cliente@example.invalid','synthetic-password-01');
  const c2=await login('outro@example.invalid','synthetic-password-02');
- const cnpj='12.345.678/0001-99';
+ const cnpj='00.000.000/0001-91';
  const first=await api(c1,'order',{cnpj});assert.equal(first.status,200);assert.equal(first.data.amountCents,1500);
  const orderId=first.data.orderId,txid=first.data.txid;
- assert.equal((await api(c1,'order',{cnpj:'12345678000199'})).data.orderId,orderId);
+ assert.equal((await api(c1,'order',{cnpj:'00000000000191'})).data.orderId,orderId);
  const receipt=await api(c1,'receipt',{orderId});assert.equal(receipt.status,202);
  assert.equal((await api(c1,'status',{cnpj})).data.status,'pending');
  assert.equal((await api(c2,'status',{cnpj})).data.status,'not_ordered');
@@ -53,7 +56,12 @@ test('HTTP: 2 contas, pedido R$15, comprovante pendente, crédito independente, 
  const token=mail.data.messages[0].token;
  assert.equal((await api(c1,'redeem',{inviteToken:token})).status,200);
  assert.notEqual((await api(c1,'redeem',{inviteToken:token})).status,200);
- const report=await api(c1,'report',{cnpj,competence:'2027-01'});assert.equal(report.status,200);assert.match(report.data.limitations,/CNPJ isolado/);
+ const report=await api(c1,'report',{cnpj,competence:'2027-03',sampleId:'101'});assert.equal(report.status,200);
+ assert.equal(report.data.status,'contract_test_only');assert.equal(report.data.calculationConfirmed,false);assert.equal(report.data.report,null);
+ assert.equal(report.data.provenance,'http_contract_stub');assert.equal(report.data.motorCbsCents,4224);assert.equal(report.data.motorIbsCents,48);
+ assert.equal((await pool.query('SELECT count(*)::integer AS n FROM cfiscal_avulsa_lab.reports')).rows[0].n,0);
+ const insufficient=await api(c1,'report',{cnpj,competence:'2027-03',sampleId:'201'});
+ assert.equal(insufficient.data.status,'awaiting_fiscal_data');assert.equal(insufficient.data.report,null);
  const again=await api(c1,'order',{cnpj:'12345678000199'});assert.equal(again.data.amountCents,0);assert.equal(again.data.status,'authorized');
  assert.equal((await api(c2,'status',{cnpj})).data.status,'not_ordered');
  assert.equal((await api(c2,'report',{cnpj,competence:'2027-01'})).status,403);
