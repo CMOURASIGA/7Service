@@ -34,22 +34,8 @@ CREATE TABLE IF NOT EXISTS cfiscal_avulsa_lab.outbox(
  created_at timestamptz DEFAULT now(),delivered_at timestamptz);
 CREATE TABLE IF NOT EXISTS cfiscal_avulsa_lab.customer_accounts(
  customer_id text PRIMARY KEY, email text NOT NULL UNIQUE, account_id text NOT NULL UNIQUE,
- salt char(32) NOT NULL CHECK(salt ~ '^[0-9a-f]{32}
- id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,event text NOT NULL,customer_id text,
- order_id text,reference text,created_at timestamptz NOT NULL DEFAULT now());
-REVOKE ALL ON SCHEMA cfiscal_avulsa_lab FROM PUBLIC;
-REVOKE ALL ON ALL TABLES IN SCHEMA cfiscal_avulsa_lab FROM PUBLIC;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA cfiscal_avulsa_lab FROM PUBLIC;
-COMMIT;
-),
- password_hash char(64) NOT NULL CHECK(password_hash ~ '^[0-9a-f]{64}
- id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,event text NOT NULL,customer_id text,
- order_id text,reference text,created_at timestamptz NOT NULL DEFAULT now());
-REVOKE ALL ON SCHEMA cfiscal_avulsa_lab FROM PUBLIC;
-REVOKE ALL ON ALL TABLES IN SCHEMA cfiscal_avulsa_lab FROM PUBLIC;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA cfiscal_avulsa_lab FROM PUBLIC;
-COMMIT;
-),
+ salt char(32) NOT NULL CHECK(length(salt)=32),
+ password_hash char(64) NOT NULL CHECK(length(password_hash)=64),
  role text NOT NULL DEFAULT 'customer' CHECK(role='customer'),
  created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS cfiscal_avulsa_lab.audit(
