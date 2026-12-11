@@ -35,6 +35,7 @@ test('amostra divergente ou documento insuficiente não chama motor', async () =
     },
   });
   assert.equal(r.status, 'awaiting_fiscal_data');
+  assert.equal(samplePayload('101', '00000000000191').status, 'awaiting_fiscal_data');
   assert.equal(calls, 0);
 });
 test('motor sem checkout verificável não produz resultado calculado', async () => {
