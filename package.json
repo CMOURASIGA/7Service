@@ -16,7 +16,9 @@
     "test:migration-safety": "node scripts/check-central-provisioning-migrations.mjs",
     "prebuild": "npm run test:migration-safety && npm run lint && npm run typecheck && npm run test",
     "test:cfiscal-avulsa-sqlite": "node --test src/lib/cfiscal/avulsa/consulta-avulsa-sqlite.test.mjs",
-    "test:cfiscal-avulsa-postgres": "node --test src/lib/cfiscal/avulsa/consulta-avulsa-postgres.test.mjs"
+    "test:cfiscal-avulsa-postgres": "node --test src/lib/cfiscal/avulsa/consulta-avulsa-postgres.test.mjs",
+    "test:cfiscal-avulsa-web": "node --test src/lib/cfiscal/avulsa/cfiscal-lab-web.test.mjs",
+    "dev:cfiscal-avulsa-web": "node scripts/cfiscal-avulsa-web-local.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",
