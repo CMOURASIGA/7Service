@@ -108,7 +108,7 @@ jobs:
     env:
       CFISCAL_AVULSA_LAB_PG_URL: postgres://postgres:postgres_test_pw@127.0.0.1:5432/cfiscal_rtc_official_disposable
       CFISCAL_AVULSA_WEB_LAB_ENABLED: 'true'
-      CFISCAL_RTC_REGULAR_CHECKOUT: ${{ runner.temp }}/rtc-regime-regular
+      CFISCAL_RTC_REGULAR_CHECKOUT: /tmp/rtc-regime-regular
       NODE_ENV: test
     steps:
       - uses: actions/checkout@v4
