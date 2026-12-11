@@ -11,10 +11,10 @@ services:
     tmpfs:
       - /var/lib/postgresql/data:rw,size=256m
     ports:
-      - "127.0.0.1:54382:5432"
+      - '127.0.0.1:54382:5432'
     networks: [isolated]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d postgres']
       interval: 2s
       timeout: 2s
       retries: 25
@@ -22,7 +22,7 @@ services:
     image: ${CFISCAL_LAB_SMTP_IMAGE:?}
     pull_policy: never
     ports:
-      - "127.0.0.1:54383:8025"
+      - '127.0.0.1:54383:8025'
     networks: [isolated]
   auth:
     image: ${CFISCAL_LAB_GOTRUE_IMAGE:?}
@@ -31,24 +31,24 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      GOTRUE_API_HOST: "0.0.0.0"
-      GOTRUE_API_PORT: "9999"
+      GOTRUE_API_HOST: '0.0.0.0'
+      GOTRUE_API_PORT: '9999'
       GOTRUE_DB_DRIVER: postgres
-      GOTRUE_DB_DATABASE_URL: "postgres://postgres:${CFISCAL_LAB_PG_PASSWORD:?}@postgres:5432/postgres?sslmode=disable"
-      GOTRUE_SITE_URL: "http://127.0.0.1:54384"
-      API_EXTERNAL_URL: "http://127.0.0.1:54381"
+      GOTRUE_DB_DATABASE_URL: 'postgres://postgres:${CFISCAL_LAB_PG_PASSWORD:?}@postgres:5432/postgres?sslmode=disable'
+      GOTRUE_SITE_URL: 'http://127.0.0.1:54384'
+      API_EXTERNAL_URL: 'http://127.0.0.1:54381'
       GOTRUE_JWT_SECRET: ${CFISCAL_LAB_JWT_SECRET:?}
-      GOTRUE_JWT_EXP: "3600"
-      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
-      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      GOTRUE_JWT_EXP: '3600'
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: 'true'
+      GOTRUE_MAILER_AUTOCONFIRM: 'false'
       GOTRUE_SMTP_HOST: mail
-      GOTRUE_SMTP_PORT: "1025"
+      GOTRUE_SMTP_PORT: '1025'
       GOTRUE_SMTP_USER: synthetic
       GOTRUE_SMTP_PASS: synthetic
-      GOTRUE_SMTP_ADMIN_EMAIL: "no-reply@example.invalid"
-      GOTRUE_SMTP_SENDER_NAME: "CFiscal Lab"
+      GOTRUE_SMTP_ADMIN_EMAIL: 'no-reply@example.invalid'
+      GOTRUE_SMTP_SENDER_NAME: 'CFiscal Lab'
     ports:
-      - "127.0.0.1:54381:9999"
+      - '127.0.0.1:54381:9999'
     networks: [isolated]
 networks:
   isolated:
