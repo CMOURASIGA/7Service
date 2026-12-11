@@ -69,11 +69,7 @@ const numericCents = (value) => {
 };
 export function samplePayload(sampleId, cnpj, competence) {
   const sample = APPROVED_SAMPLES[String(sampleId)];
-  if (
-    !sample ||
-    normalize(cnpj) !== sample.cnpj ||
-    competence !== sample.competence
-  ) {
+  if (!sample || normalize(cnpj) !== sample.cnpj || competence !== sample.competence) {
     return {
       status: 'awaiting_fiscal_data',
       required: ['exemplo_sintetico_autorizado_para_o_cnpj', 'competencia_compativel'],
@@ -81,7 +77,9 @@ export function samplePayload(sampleId, cnpj, competence) {
   }
   const common = { numero: 1, cClassTrib: sample.classification, baseCalculo: sample.base };
   // Mesmo ID de fiscal.py: sha256(infNFSe@Id), truncado em web/app.js.
-  const id = createHash('sha256').update('DEMO' + sample.note).digest('hex');
+  const id = createHash('sha256')
+    .update('DEMO' + sample.note)
+    .digest('hex');
   if (sample.motor === 'regular')
     return {
       sample,
