@@ -43,10 +43,7 @@ export function assertCfiscalOperationalAccessLabConfig(
     authUrl.pathname !== '/'
   )
     throw Error('access_auth_remote_or_nonlocal_denied');
-  if (
-    !env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    env.NEXT_PUBLIC_SUPABASE_ANON_KEY.length < 8
-  )
+  if (!env.NEXT_PUBLIC_SUPABASE_ANON_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY.length < 8)
     throw Error('access_auth_local_anon_key_missing');
 }
 

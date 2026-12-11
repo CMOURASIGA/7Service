@@ -41,7 +41,12 @@ afterEach(() => {
 
 describe('Access operational adapter: config and original SSR client contract, NO GoTrue process', () => {
   it('denies by default and refuses cloud, nonlocal, production and Vercel configuration', () => {
-    expect(() => assertCfiscalOperationalAccessLabConfig({ ...base, CFISCAL_ACCESS_OPERATIONAL_AUTH_ENABLED: undefined })).toThrow('cfiscal_operational_auth_disabled');
+    expect(() =>
+      assertCfiscalOperationalAccessLabConfig({
+        ...base,
+        CFISCAL_ACCESS_OPERATIONAL_AUTH_ENABLED: undefined,
+      }),
+    ).toThrow('cfiscal_operational_auth_disabled');
     for (const url of [
       'https://my-project.supabase.co/',
       'http://127.0.0.1.evil.example:54321/',
@@ -51,16 +56,28 @@ describe('Access operational adapter: config and original SSR client contract, N
       'https://127.0.0.1:54321/',
       'http://user:password@localhost:54321/',
     ]) {
-      expect(() => assertCfiscalOperationalAccessLabConfig({ ...base, NEXT_PUBLIC_SUPABASE_URL: url })).toThrow('access_auth_remote_or_nonlocal_denied');
+      expect(() =>
+        assertCfiscalOperationalAccessLabConfig({ ...base, NEXT_PUBLIC_SUPABASE_URL: url }),
+      ).toThrow('access_auth_remote_or_nonlocal_denied');
     }
-    expect(() => assertCfiscalOperationalAccessLabConfig({ ...base, VERCEL: '1' })).toThrow('cfiscal_operational_auth_lab_only');
-    expect(() => assertCfiscalOperationalAccessLabConfig({ ...base, NODE_ENV: 'production' })).toThrow('cfiscal_operational_auth_lab_only');
+    expect(() => assertCfiscalOperationalAccessLabConfig({ ...base, VERCEL: '1' })).toThrow(
+      'cfiscal_operational_auth_lab_only',
+    );
+    expect(() =>
+      assertCfiscalOperationalAccessLabConfig({ ...base, NODE_ENV: 'production' }),
+    ).toThrow('cfiscal_operational_auth_lab_only');
     expect(() => assertCfiscalOperationalAccessLabConfig(base)).not.toThrow();
   });
 
   it('delegates verified identity to original createClient().auth.getUser(token)', async () => {
     const getUser = vi.fn().mockResolvedValue({
-      data: { user: { id: 'auth-user-id-stable', email: 'new@example.invalid', email_confirmed_at: '2026-12-11T00:00:00Z' } },
+      data: {
+        user: {
+          id: 'auth-user-id-stable',
+          email: 'new@example.invalid',
+          email_confirmed_at: '2026-12-11T00:00:00Z',
+        },
+      },
       error: null,
     });
     vi.mocked(createClient).mockResolvedValue({ auth: { getUser } } as never);
@@ -75,24 +92,34 @@ describe('Access operational adapter: config and original SSR client contract, N
 
   it('reuses original customer signInWithPassword without service role or browser-derived customer id', async () => {
     const signInWithPassword = vi.fn().mockResolvedValue({
-      data: { session: { access_token: 'local-only-session' } }, error: null,
+      data: { session: { access_token: 'local-only-session' } },
+      error: null,
     });
     vi.mocked(createClient).mockResolvedValue({ auth: { signInWithPassword } } as never);
     const provider = await createCfiscalOperationalAccessProvider();
-    await provider.signInWithPassword({ email: ' New@Example.Invalid ', password: 'synthetic-password' });
-    expect(signInWithPassword).toHaveBeenCalledExactlyOnceWith({
-      email: 'new@example.invalid', password: 'synthetic-password',
+    await provider.signInWithPassword({
+      email: ' New@Example.Invalid ',
+      password: 'synthetic-password',
     });
-    await provider.signInWithPassword({ email: 'person@example.com', password: 'synthetic-password' });
+    expect(signInWithPassword).toHaveBeenCalledExactlyOnceWith({
+      email: 'new@example.invalid',
+      password: 'synthetic-password',
+    });
+    await provider.signInWithPassword({
+      email: 'person@example.com',
+      password: 'synthetic-password',
+    });
     expect(signInWithPassword).toHaveBeenCalledTimes(1);
   });
 
   it('does not introduce signUp/admin.createUser and fails closed until original invite activation exists', async () => {
-    const signUp = vi.fn(), createUser = vi.fn();
+    const signUp = vi.fn(),
+      createUser = vi.fn();
     vi.mocked(createClient).mockResolvedValue({ auth: { signUp, admin: { createUser } } } as never);
     const provider = await createCfiscalOperationalAccessProvider();
     const response = await provider.createInvitedUser({
-      email: 'invited@example.invalid', password: 'synthetic-password-2026',
+      email: 'invited@example.invalid',
+      password: 'synthetic-password-2026',
     });
     expect(response.error?.message).toBe('access_original_invitation_activation_service_required');
     expect(signUp).not.toHaveBeenCalled();
