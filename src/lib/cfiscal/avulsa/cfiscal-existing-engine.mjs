@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 export const CFISCAL_RTC_PINS = Object.freeze({
   regular: 'f1eebd7ce3157423b1a6aaca7dc1d6c3395452c4',
@@ -79,13 +80,16 @@ export function samplePayload(sampleId, cnpj, competence) {
     };
   }
   const common = { numero: 1, cClassTrib: sample.classification, baseCalculo: sample.base };
-  const id = 'CFISCAL-LAB-' + sample.note;
+  // Mesmo ID de fiscal.py: sha256(infNFSe@Id), truncado em web/app.js.
+  const id = createHash('sha256')
+    .update('DEMO' + sample.note)
+    .digest('hex');
   if (sample.motor === 'regular')
     return {
       sample,
       motor: 'regular',
       payload: {
-        id,
+        id: id.slice(0, 32),
         versao: '1.0.0',
         dhFatoGerador: sample.moment,
         municipio: sample.municipio,
@@ -108,7 +112,7 @@ export function samplePayload(sampleId, cnpj, competence) {
     sample,
     motor: 'simples',
     payload: {
-      id,
+      id: id.slice(0, 24),
       versao: '2.0.0',
       data: sample.date,
       tpDoc: '91',
