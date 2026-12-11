@@ -76,9 +76,15 @@ export async function createCfiscalLabWeb({
       const action = pathname.slice(5);
       if (action === 'signup') {
         const created = await provisioner.signup({
-          email: body.email, inviteToken: body.inviteToken, password: body.password,
+          email: body.email,
+          inviteToken: body.inviteToken,
+          password: body.password,
         });
-        json(res, 201, { next: created.next, role: created.role, message: 'Conta local de cliente criada. Entre com sua própria senha.' });
+        json(res, 201, {
+          next: created.next,
+          role: created.role,
+          message: 'Conta local de cliente criada. Entre com sua própria senha.',
+        });
         return;
       }
       if (action === 'login') {

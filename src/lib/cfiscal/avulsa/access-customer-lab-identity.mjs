@@ -35,16 +35,28 @@ export class AccessCustomerLabIdentity {
   }
   // Integração segregada: reidratar somente credenciais scrypt criadas no PostgreSQL de laboratório.
   restoreUser({ customerId, accountId, email, salt, hash }) {
-    assert(customerId && accountId && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'conta_teste_invalida');
+    assert(
+      customerId && accountId && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
+      'conta_teste_invalida',
+    );
     const normalized = normEmail(email);
     const saltBytes = Buffer.from(salt, 'hex');
     const hashBytes = Buffer.from(hash, 'hex');
     assert(saltBytes.length === 16 && hashBytes.length === 32, 'hash_local_invalido');
     assert(!this.users.has(normalized), 'conta_ja_existente');
-    this.users.set(normalized, { customerId, accountId, email: normalized, salt: saltBytes, hash: hashBytes });
+    this.users.set(normalized, {
+      customerId,
+      accountId,
+      email: normalized,
+      salt: saltBytes,
+      hash: hashBytes,
+    });
   }
   createPasswordHash(password) {
-    assert(typeof password === 'string' && password.length >= 12 && password.length <= 256, 'senha_invalida');
+    assert(
+      typeof password === 'string' && password.length >= 12 && password.length <= 256,
+      'senha_invalida',
+    );
     const salt = randomBytes(16);
     return { salt: salt.toString('hex'), hash: scryptSync(password, salt, 32).toString('hex') };
   }

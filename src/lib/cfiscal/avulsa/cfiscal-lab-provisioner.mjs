@@ -2,9 +2,14 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 // Operador de laboratorio somente em processo local, jamais exposto em rota HTTP.
 // Reutiliza AccessCustomerLabIdentity para sessão assinada de cliente.
-const normEmail = (value) => String(value ?? '').trim().toLowerCase();
+const normEmail = (value) =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase();
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
-const fail = (message) => { throw Error(message); };
+const fail = (message) => {
+  throw Error(message);
+};
 export class CfiscalLabProvisioner {
   constructor({ pool, identity, mailbox }) {
     if (!pool?.connect || !identity?.restoreUser || !Array.isArray(mailbox))
@@ -19,8 +24,11 @@ export class CfiscalLabProvisioner {
     );
     for (const r of q.rows) {
       this.identity.restoreUser({
-        customerId: r.customer_id, accountId: r.account_id, email: r.email,
-        salt: r.salt, hash: r.password_hash,
+        customerId: r.customer_id,
+        accountId: r.account_id,
+        email: r.email,
+        salt: r.salt,
+        hash: r.password_hash,
       });
     }
     return q.rowCount;
@@ -28,9 +36,15 @@ export class CfiscalLabProvisioner {
   async issue({ customerId, email, cnpj, expiresInMs = 10 * 60_000 }) {
     const normalized = normEmail(email);
     const n = String(cnpj ?? '').replace(/\D/g, '');
-    if (!customerId || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized) ||
-        !/^\d{14}$/.test(n) || !Number.isSafeInteger(expiresInMs) ||
-        expiresInMs < 1 || expiresInMs > 60 * 60_000) fail('convite_invalido');
+    if (
+      !customerId ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized) ||
+      !/^\d{14}$/.test(n) ||
+      !Number.isSafeInteger(expiresInMs) ||
+      expiresInMs < 1 ||
+      expiresInMs > 60 * 60_000
+    )
+      fail('convite_invalido');
     const token = randomBytes(32).toString('hex');
     const db = await this.pool.connect();
     try {
@@ -58,8 +72,11 @@ export class CfiscalLabProvisioner {
         'SELECT token_hash,used_at,expires_at FROM cfiscal_avulsa_lab.invites WHERE customer_id=$1 AND email=$2 FOR UPDATE',
         [customerId, normalized],
       );
-      if (previous.rows[0] && !previous.rows[0].used_at &&
-          new Date(previous.rows[0].expires_at).getTime() > Date.now()) {
+      if (
+        previous.rows[0] &&
+        !previous.rows[0].used_at &&
+        new Date(previous.rows[0].expires_at).getTime() > Date.now()
+      ) {
         await db.query('COMMIT');
         return { next: 'invite_existing' };
       }
@@ -86,12 +103,17 @@ export class CfiscalLabProvisioner {
     } catch (e) {
       await db.query('ROLLBACK').catch(() => {});
       throw e;
-    } finally { db.release(); }
+    } finally {
+      db.release();
+    }
   }
   async signup({ email, inviteToken, password }) {
     const normalized = normEmail(email);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized) ||
-        typeof inviteToken !== 'string' || !/^[a-f0-9]{64}$/.test(inviteToken))
+    if (
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized) ||
+      typeof inviteToken !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(inviteToken)
+    )
       fail('convite_invalido_ou_expirado');
     const record = this.identity.createPasswordHash(password);
     const db = await this.pool.connect();
@@ -130,7 +152,9 @@ export class CfiscalLabProvisioner {
       await db.query('ROLLBACK').catch(() => {});
       if (e.code === '23505') fail('conta_ja_existente');
       throw e;
-    } finally { db.release(); }
+    } finally {
+      db.release();
+    }
     this.identity.restoreUser(saved);
     return { next: 'login', role: 'customer' };
   }
