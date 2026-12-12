@@ -181,13 +181,8 @@ export async function runIsolatedFixture(env, args) {
   let portal;
   try {
     await openLoopbackRelays(env, args, relays);
-    console.log('CFISCAL_LAB_PHASE=prepare_database_roles');
-    // Same reserved roles as Supabase's official self-hosted stack; credentials are
-    // generated for this disposable DB, never supplied by a user or read from disk.
-    for (const role of ['authenticator', 'supabase_auth_admin'])
-      await access.query(
-        'alter role ' + role + " with login password '" + env.CFISCAL_LAB_PG_PASSWORD + "'",
-      );
+    console.log('CFISCAL_LAB_PHASE=connect_disposable_db');
+    await access.query('select 1');
     boot('gateway');
     await awaitHttp('http://127.0.0.1:54381/auth/v1/health', 'gotrue');
     console.log('CFISCAL_ACCESS_GOTRUE_BOOT=LOCAL_AUTH_READY');
