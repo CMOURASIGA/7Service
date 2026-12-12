@@ -5,9 +5,14 @@ services:
     image: supabase/postgres:17.6.1.136
     pull_policy: never
     environment:
-      POSTGRES_USER: postgres
+      POSTGRES_HOST: /var/run/postgresql
+      POSTGRES_PORT: 5432
+      PGPORT: 5432
+      PGDATABASE: postgres
+      JWT_EXP: 3600
       POSTGRES_PASSWORD: ${CFISCAL_LAB_PG_PASSWORD:?}
       POSTGRES_DB: postgres
+    command: [postgres, -c, config_file=/etc/postgresql/postgresql.conf]
     tmpfs:
       - /var/lib/postgresql/data:rw,size=512m
     ports:
