@@ -3,6 +3,7 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { once } from 'node:events';
+import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { chromium } from 'playwright';
@@ -95,6 +96,55 @@ async function prepareOperator(pool, token) {
   return operator;
 }
 
+// Docker may deny the host access to ports on an internal network. Keep
+// the network internal and transport only these fixed local lab services
+// through the stdout/stdin of a process in this Compose project's relay.
+async function openLoopbackRelays(env, args, servers) {
+  const children = new Set();
+  const sockets = new Set();
+  servers.closeAll = () => {
+    for (const socket of sockets) socket.destroy();
+    for (const child of children) child.kill();
+    for (const server of servers.listeners) server.close();
+  };
+  for (const [port, host, target] of [
+    [54382, 'postgres', 5432],
+    [54383, 'mail', 8025],
+    [54381, 'gateway', 8080],
+  ]) {
+    const server = createServer((socket) => {
+      sockets.add(socket);
+      const child = spawn('docker', [...args, 'exec', '-T', 'relay', 'nc', host, String(target)], {
+        env,
+        stdio: ['pipe', 'pipe', 'ignore'],
+      });
+      children.add(child);
+      child.once('error', () => socket.destroy());
+      child.once('close', () => {
+        children.delete(child);
+        socket.destroy();
+      });
+      child.stdin.on('error', () => socket.destroy());
+      socket.on('error', () => child.kill());
+      socket.once('close', () => {
+        sockets.delete(socket);
+        child.kill();
+      });
+      socket.pipe(child.stdin);
+      child.stdout.pipe(socket);
+    });
+    servers.listeners.push(server);
+    try {
+      const ready = once(server, 'listening');
+      server.listen(port, '127.0.0.1');
+      await ready;
+    } catch {
+      throw Error('fixture_loopback_port_unavailable_' + port);
+    }
+    server.on('error', () => {});
+  }
+}
+
 export async function runIsolatedFixture(env, args) {
   if (
     env.CFISCAL_ACCESS_GOTRUE_LAB_ENABLED !== 'true' ||
@@ -116,7 +166,8 @@ export async function runIsolatedFixture(env, args) {
   }
   if (!/^[0-9a-f]{48}$/.test(env.CFISCAL_LAB_PG_PASSWORD))
     throw Error('fixture_synthetic_password_required');
-  boot('postgres', 'mail');
+  boot('postgres', 'mail', 'relay');
+  const relays = { listeners: [], closeAll() {} };
   const config = {
     host: '127.0.0.1',
     port: 54382,
@@ -129,6 +180,7 @@ export async function runIsolatedFixture(env, args) {
   const commercial = new Pool({ ...config, database: 'cfiscal_avulsa_disposable' });
   let portal;
   try {
+    await openLoopbackRelays(env, args, relays);
     console.log('CFISCAL_LAB_PHASE=prepare_database_roles');
     // Same reserved roles as Supabase's official self-hosted stack; credentials are
     // generated for this disposable DB, never supplied by a user or read from disk.
@@ -228,6 +280,6 @@ export async function runIsolatedFixture(env, args) {
         if (error.code !== 'ESRCH') throw error;
       }
     }
-    await Promise.all([access.end(), commercial.end()]);
+    await Promise.all([access.end(), commercial.end()]).finally(() => relays.closeAll());
   }
 }

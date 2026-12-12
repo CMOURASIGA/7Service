@@ -13,7 +13,7 @@ node scripts/cfiscal-access-gotrue-local.mjs --run
 
 A bancada inicializa PostgreSQL oficial Supabase em armazenamento temporário,
 GoTrue, PostgREST e Mailpit em rede interna. Um gateway permite somente Auth
-e REST via loopback. O portal original e o navegador rodam no próprio
+e REST via loopback. Sem portas Docker publicadas: os acessos locais usam relays temporários restritos aos três serviços descartáveis. O portal original e o navegador rodam no próprio
 executor, usando as portas locais do laboratório. Não há conexão com
 Supabase operacional, SMTP externo, banco de clientes ou Pix real.
 
