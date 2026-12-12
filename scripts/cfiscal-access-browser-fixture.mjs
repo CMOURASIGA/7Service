@@ -5,15 +5,16 @@ const app = 'http://127.0.0.1:54384';
 const auth = 'http://127.0.0.1:54381';
 export function validInvitation(raw) {
   const url = new URL(raw);
-  const redirect = url.searchParams.get('redirect_to');
+  const parameters = Array.from(url.searchParams.keys()).sort().join(',');
   if (
-    url.origin !== auth ||
+    url.origin !== app ||
+    url.pathname !== '/auth/confirm' ||
     url.username ||
     url.password ||
-    !['/verify', '/auth/v1/verify'].includes(url.pathname) ||
+    url.hash ||
+    parameters !== 'token_hash,type' ||
     url.searchParams.get('type') !== 'invite' ||
-    !url.searchParams.get('token') ||
-    redirect !== app + '/aceitar-convite'
+    !url.searchParams.get('token_hash')
   )
     throw Error('invalid_local_invitation');
   return url.toString();
@@ -26,7 +27,7 @@ function traceBrowser(page) {
     '/auth/v1/token',
     '/auth/v1/user',
     '/auth/v1/verify',
-    '/verify',
+    '/auth/confirm',
     '/aceitar-convite',
     '/api/auth/invite-eligibility',
     '/api/auth/internal-access',

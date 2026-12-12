@@ -31,7 +31,8 @@ async function readLocalMail(email) {
       const urls = (mail.HTML || '').matchAll(/href=["']([^"']+)["']/gi);
       for (const [, value] of urls) {
         const candidate = value.replaceAll('&amp;', '&');
-        if (candidate.startsWith('http://127.0.0.1:54381/')) return validInvitation(candidate);
+        if (candidate.startsWith('http://127.0.0.1:54384/auth/confirm?'))
+          return validInvitation(candidate);
       }
       throw Error('fixture_local_invitation_link_missing');
     }
