@@ -57,7 +57,14 @@ async function newContext(browser) {
     const origin = new URL(route.request().url()).origin;
     return [app, auth].includes(origin) ? route.continue() : route.abort();
   });
-  await context.routeWebSocket('**/*', (socket) => socket.close());
+  await context.routeWebSocket('**/*', (socket) => {
+    const url = new URL(socket.url());
+    if (url.origin === 'ws://127.0.0.1:54384' && url.pathname === '/_next/hmr') {
+      socket.connectToServer();
+    } else {
+      socket.close();
+    }
+  });
   return context;
 }
 
@@ -140,16 +147,11 @@ export async function inviteCustomers(browser, pool, owners, operator, readLocal
     const page = await context.newPage();
     traceBrowser(page);
     console.log('CFISCAL_LAB_PHASE=operator_login_in_browser');
-    // Wait for the development JS bundles, then exercise real keyboard events
-    // on the controlled form rather than filling the pre-hydrated HTML.
-    const loginPage = await page.goto(app + '/login', { waitUntil: 'networkidle' });
+    const loginPage = await page.goto(app + '/login');
     if (loginPage?.status() !== 200) throw Error('fixture_operator_login_page_not_ready');
-    const operatorEmail = page.getByLabel('E-mail', { exact: true });
-    const operatorPassword = page.getByLabel('Senha', { exact: true });
-    await operatorEmail.pressSequentially(operator.email, { delay: 12 });
-    await operatorPassword.pressSequentially(operator.password, { delay: 12 });
-    await operatorEmail.blur();
-    await operatorPassword.blur();
+    // fill waits for editable controls, which are enabled after hydration.
+    await page.getByLabel('E-mail', { exact: true }).fill(operator.email);
+    await page.getByLabel('Senha', { exact: true }).fill(operator.password);
     console.log('CFISCAL_LAB_PHASE=operator_form_ready');
     const signedIn = page
       .waitForResponse(

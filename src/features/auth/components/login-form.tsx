@@ -2,10 +2,15 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useState, useSyncExternalStore, type FormEvent } from 'react';
 
 import { createClient } from '@/lib/supabase/client';
 import { safeAdminRedirect } from '@/lib/auth/safe-admin-redirect';
+
+// Keep the server-rendered controls disabled until React owns submission.
+const subscribe = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
 
 /**
  * Formulário de login básico do Access Management Service.
@@ -15,6 +20,7 @@ import { safeAdminRedirect } from '@/lib/auth/safe-admin-redirect';
  * apenas a autenticação via Supabase Auth exigida pela Etapa 0.
  */
 export function LoginForm() {
+  const hydrated = useSyncExternalStore(subscribe, clientReady, serverReady);
   const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
@@ -69,7 +75,7 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+    <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
       {searchParams.get('password_updated') === '1' && (
         <p role="status" className="text-sm text-green-700">
           Senha definida. Entre com suas novas credenciais.
@@ -90,6 +96,7 @@ export function LoginForm() {
           type="email"
           autoComplete="email"
           required
+          disabled={!hydrated}
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           className="border-border focus:border-brand-600 focus:ring-brand-100 rounded-md border px-3 py-2 text-sm outline-none focus:ring-2"
@@ -106,6 +113,7 @@ export function LoginForm() {
           type="password"
           autoComplete="current-password"
           required
+          disabled={!hydrated}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           className="border-border focus:border-brand-600 focus:ring-brand-100 rounded-md border px-3 py-2 text-sm outline-none focus:ring-2"
@@ -123,7 +131,7 @@ export function LoginForm() {
 
       <button
         type="submit"
-        disabled={isSubmitting}
+        disabled={!hydrated || isSubmitting}
         className="bg-brand-600 hover:bg-brand-700 mt-2 rounded-md px-4 py-2 text-sm font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isSubmitting ? 'Entrando...' : 'Entrar'}
