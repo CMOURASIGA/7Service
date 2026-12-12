@@ -256,6 +256,24 @@ export async function exerciseCustomer(
   }
 }
 
+// Compile the relevant development routes before any invitation is opened.
+async function prepareActivationRoutes(request) {
+  const routes = [
+    ['/auth/confirm', 307],
+    ['/aceitar-convite', 200],
+    ['/api/auth/invite-eligibility', 403],
+    ['/api/auth/activate', 405],
+    ['/meus-sistemas', 200],
+  ];
+  for (const [path, status] of routes) {
+    const response = await request.get(app + path, { maxRedirects: 0, timeout: 60000 });
+    const actual = response.status();
+    await response.dispose();
+    if (actual !== status) throw Error('fixture_activation_route_not_ready_' + actual);
+    console.log('CFISCAL_LAB_WARM_ROUTE=GET ' + path + ' ' + actual);
+  }
+}
+
 // The operator must already exist in this freshly initialized Access database,
 // with users.manage assigned through its original RBAC migrations.
 export async function inviteCustomers(
@@ -298,6 +316,7 @@ export async function inviteCustomers(
       .catch(() => {
         throw Error('fixture_operator_browser_redirect_missing');
       });
+    await prepareActivationRoutes(context.request);
     for (const owner of owners) {
       const paid = await pool.query(
         `select r.order_id from cfiscal_avulsa_lab.rights r
