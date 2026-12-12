@@ -194,6 +194,12 @@ export async function runIsolatedFixture(env, args) {
     console.log('CFISCAL_LAB_PHASE=apply_access_migrations');
     const directory = new URL('../supabase/migrations/', import.meta.url);
     for (const name of (await readdir(directory)).filter((n) => /^\d+.*\.sql$/.test(n)).sort()) {
+      // Object storage is not installed or called by this test. This migration
+      // declares only unrelated storage buckets/policies, not Access identities.
+      if (name === '00000000000013_storage_buckets.sql') {
+        console.log('CFISCAL_LAB_NOT_IN_SCOPE=storage_buckets_and_object_policies');
+        continue;
+      }
       const sql = await readFile(new URL(name, directory), 'utf8');
       try {
         await access.query(sql);
