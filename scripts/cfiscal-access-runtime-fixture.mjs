@@ -259,6 +259,7 @@ export async function runIsolatedFixture(env, args) {
     );
     portal.on('error', () => {}); // Readiness will report a sanitized failure.
     await awaitHttp('http://127.0.0.1:54384/entrar', 'portal', portal);
+    console.log('CFISCAL_LAB_PHASE=portal_ready');
     const browser = await chromium.launch();
     try {
       await inviteCustomers(browser, commercial, owners, operator, readLocalMail);

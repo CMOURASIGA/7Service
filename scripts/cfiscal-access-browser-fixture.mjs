@@ -19,6 +19,29 @@ export function validInvitation(raw) {
   return url.toString();
 }
 
+function traceBrowser(page) {
+  const paths = new Set([
+    '/auth/v1/token',
+    '/auth/v1/user',
+    '/auth/v1/verify',
+    '/api/auth/internal-access',
+    '/api/auth/activate',
+    '/api/cfiscal/avulsa/session',
+  ]);
+  page.on('response', (response) => {
+    const url = new URL(response.url());
+    if ([app, auth].includes(url.origin) && paths.has(url.pathname))
+      console.log(
+        'CFISCAL_LAB_BROWSER=' +
+          response.request().method() +
+          ' ' +
+          url.pathname +
+          ' ' +
+          response.status(),
+      );
+  });
+}
+
 // Each context accepts only this lab's two HTTP origins and owns its own SSR cookies.
 async function newContext(browser) {
   const context = await browser.newContext({ serviceWorkers: 'block' });
@@ -35,6 +58,8 @@ export async function exerciseCustomer(browser, owner, otherCnpj, capturedInvite
   const invitation = await newContext(browser);
   try {
     const page = await invitation.newPage();
+    traceBrowser(page);
+    console.log('CFISCAL_LAB_PHASE=activate_customer_invite');
     await page.goto(validInvitation(capturedInvite));
     await page.waitForURL(app + '/aceitar-convite**');
     await page.getByText(owner.email, { exact: true }).waitFor();
@@ -54,6 +79,8 @@ export async function exerciseCustomer(browser, owner, otherCnpj, capturedInvite
   const login = await newContext(browser);
   try {
     const page = await login.newPage();
+    traceBrowser(page);
+    console.log('CFISCAL_LAB_PHASE=first_customer_login');
     await page.goto(app + '/entrar');
     const session = (method, cnpj) =>
       page.evaluate(
@@ -103,6 +130,8 @@ export async function inviteCustomers(browser, pool, owners, operator, readLocal
   const context = await newContext(browser);
   try {
     const page = await context.newPage();
+    traceBrowser(page);
+    console.log('CFISCAL_LAB_PHASE=operator_login_in_browser');
     await page.goto(app + '/login');
     await page.locator('input[name=email]').fill(operator.email);
     await page.locator('input[name=password]').fill(operator.password);
@@ -118,6 +147,7 @@ export async function inviteCustomers(browser, pool, owners, operator, readLocal
         [owner.customerId, owner.cnpj, owner.email],
       );
       assert.deepEqual(paid.rows, [{ order_id: owner.id }]);
+      console.log('CFISCAL_LAB_PHASE=issue_invite_from_access');
       await page.goto(app + '/usuarios');
       const form = page.locator('form').filter({ has: page.locator('input[name=firstName]') });
       await form.locator('[name=firstName]').fill('Cliente');

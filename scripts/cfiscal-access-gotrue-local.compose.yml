@@ -43,6 +43,8 @@ services:
       API_EXTERNAL_URL: 'http://127.0.0.1:54381/auth/v1'
       GOTRUE_URI_ALLOW_LIST: 'http://127.0.0.1:54384/aceitar-convite'
       GOTRUE_DISABLE_SIGNUP: 'true'
+      # supabase-js sends apikey; GoTrue v2.177 handles CORS without Kong here.
+      GOTRUE_CORS_ALLOWED_HEADERS: 'apikey'
       GOTRUE_JWT_ADMIN_ROLES: 'service_role'
       GOTRUE_JWT_SECRET: ${CFISCAL_LAB_JWT_SECRET:?}
       GOTRUE_JWT_EXP: '3600'
