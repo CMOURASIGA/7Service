@@ -72,6 +72,61 @@ async function newContext(browser) {
   return context;
 }
 
+// Chromium emits a frame navigation for history changes as well as new documents.
+async function observeActivationNavigation(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.enable');
+  await cdp.send('Network.enable');
+  const { frameTree } = await cdp.send('Page.getFrameTree');
+  const main = frameTree.frame.id;
+  cdp.on('Page.frameRequestedNavigation', ({ frameId, reason }) => {
+    if (frameId !== main) return;
+    const kind = ['formSubmissionGet', 'formSubmissionPost', 'reload', 'scriptInitiated'];
+    console.log('CFISCAL_LAB_NAV_INTENT=' + (kind.includes(reason) ? reason : 'other'));
+  });
+  cdp.on('Page.navigatedWithinDocument', ({ frameId }) => {
+    if (frameId === main) console.log('CFISCAL_LAB_NAV=same_document');
+  });
+  cdp.on('Page.frameNavigated', ({ frame }) => {
+    if (frame.id === main) console.log('CFISCAL_LAB_NAV=document_committed');
+  });
+  cdp.on('Network.requestWillBeSent', ({ frameId, type, initiator }) => {
+    if (frameId !== main || type !== 'Document') return;
+    let stack = initiator.stack;
+    while (stack) {
+      if (stack.callFrames.some((f) => /hot-reloader|webpack-hot-middleware/.test(f.url))) {
+        console.log('CFISCAL_LAB_NAV=hmr_initiated_document');
+        break;
+      }
+      stack = stack.parent;
+    }
+  });
+  await page.exposeFunction('reportInviteFormEvent', (event) => {
+    if (['submit_prevented', 'submit_uncancelled', 'form_removed'].includes(event))
+      console.log('CFISCAL_LAB_FORM=' + event);
+  });
+  await page.getByRole('button', { name: 'Salvar senha' }).evaluate((button) => {
+    const form = button.form;
+    window.addEventListener(
+      'submit',
+      (event) => {
+        if (event.target === form)
+          void window.reportInviteFormEvent(
+            event.defaultPrevented ? 'submit_prevented' : 'submit_uncancelled',
+          );
+      },
+      { once: true },
+    );
+    const observer = new MutationObserver(() => {
+      if (!form.isConnected) {
+        observer.disconnect();
+        void window.reportInviteFormEvent('form_removed');
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+}
+
 export async function exerciseCustomer(
   browser,
   owner,
@@ -122,12 +177,7 @@ export async function exerciseCustomer(
     page.on('request', (request) => {
       if (isActivation(request)) console.log('CFISCAL_LAB_PHASE=activation_post_attempted');
     });
-    page.on('framenavigated', (frame) => {
-      if (frame !== page.mainFrame()) return;
-      const url = new URL(frame.url());
-      if (url.origin === app && url.pathname === '/aceitar-convite')
-        console.log('CFISCAL_LAB_PHASE=invite_page_navigated_after_submit');
-    });
+    await observeActivationNavigation(page);
     console.log('CFISCAL_LAB_ACTIVATION_IDENTITY_BEFORE=' + (await readIdentityState(owner.email)));
     const [response] = await Promise.all([
       page
