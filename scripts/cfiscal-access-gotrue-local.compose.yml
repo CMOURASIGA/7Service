@@ -46,6 +46,7 @@ services:
       # supabase-js sends apikey; GoTrue v2.177 handles CORS without Kong here.
       GOTRUE_CORS_ALLOWED_HEADERS: 'apikey'
       GOTRUE_JWT_ADMIN_ROLES: 'service_role'
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: 'authenticated'
       GOTRUE_JWT_SECRET: ${CFISCAL_LAB_JWT_SECRET:?}
       GOTRUE_JWT_EXP: '3600'
       GOTRUE_EXTERNAL_EMAIL_ENABLED: 'true'
