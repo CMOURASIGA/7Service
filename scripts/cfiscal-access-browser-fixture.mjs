@@ -186,6 +186,36 @@ export async function exerciseCustomer(
     await page.getByLabel('Confirmar nova senha').fill(password);
     // No URL query, fragments, tokens, emails, request/response bodies or cookies in diagnostics.
     const activationPath = '/api/auth/activate';
+    // Observe a clone of the genuine response in Chromium. CDP's body reader
+    // can hang when the app immediately transitions away from the form.
+    await page.evaluate((acceptedPath) => {
+      const fetchOriginal = window.fetch.bind(window);
+      window.__cfiscalLabActivationResult = 'pending';
+      window.fetch = async (...args) => {
+        const response = await fetchOriginal(...args);
+        const url = new URL(response.url);
+        const method = args[1]?.method ?? args[0]?.method ?? 'GET';
+        if (
+          url.origin === window.location.origin &&
+          url.pathname === acceptedPath &&
+          method === 'POST'
+        ) {
+          void response
+            .clone()
+            .json()
+            .then(
+              (body) => {
+                window.__cfiscalLabActivationResult =
+                  response.status === 200 && body.activated === true ? 'accepted' : 'rejected';
+              },
+              () => {
+                window.__cfiscalLabActivationResult = 'unreadable';
+              },
+            );
+        }
+        return response;
+      };
+    }, activationPath);
     const isActivation = (request) => {
       const url = new URL(request.url());
       return url.origin === app && url.pathname === activationPath && request.method() === 'POST';
@@ -204,7 +234,21 @@ export async function exerciseCustomer(
     console.log('CFISCAL_LAB_ACTIVATION_IDENTITY_AFTER=' + (await readIdentityState(owner.email)));
     if (!response) throw Error('fixture_invite_activation_response_not_observed');
     assert.equal(response.status(), 200);
-    assert.equal((await response.json()).activated, true);
+    await page
+      .waitForFunction(() => window.__cfiscalLabActivationResult === 'accepted', undefined, {
+        timeout: 8000,
+      })
+      .catch(() => {
+        throw Error('fixture_invite_activation_body_unconfirmed');
+      });
+    await page
+      .waitForURL((url) => url.origin === app && url.pathname === '/meus-sistemas', {
+        timeout: 8000,
+      })
+      .catch(() => {
+        throw Error('fixture_customer_catalog_not_opened');
+      });
+    console.log('CFISCAL_LAB_PHASE=invite_activation_confirmed');
   } finally {
     await invitation.close();
   }
