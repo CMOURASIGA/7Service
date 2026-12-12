@@ -102,6 +102,7 @@ export async function runIsolatedFixture(env, args) {
   )
     throw Error('fixture_project_invalid');
   function boot(...services) {
+    console.log('CFISCAL_LAB_PHASE=boot_' + services.join('_'));
     execFileSync(
       'docker',
       [...args, 'up', '-d', '--pull', 'never', '--no-build', '--wait', ...services],
@@ -128,6 +129,7 @@ export async function runIsolatedFixture(env, args) {
   const commercial = new Pool({ ...config, database: 'cfiscal_avulsa_disposable' });
   let portal;
   try {
+    console.log('CFISCAL_LAB_PHASE=prepare_database_roles');
     // Same reserved roles as Supabase's official self-hosted stack; credentials are
     // generated for this disposable DB, never supplied by a user or read from disk.
     for (const role of ['authenticator', 'supabase_auth_admin'])
@@ -137,10 +139,12 @@ export async function runIsolatedFixture(env, args) {
     boot('gateway');
     await awaitHttp('http://127.0.0.1:54381/auth/v1/health', 'gotrue');
     console.log('CFISCAL_ACCESS_GOTRUE_BOOT=LOCAL_AUTH_READY');
+    console.log('CFISCAL_LAB_PHASE=prepare_disposable_db');
     await access.query('create database cfiscal_avulsa_disposable');
     const owners = await confirmTestOrders(commercial);
     console.log('CFISCAL_ACCESS_FIXTURE_SETTLED_ORDERS=' + owners.length);
     // These migrations belong to Access. Never synthesize auth.users, auth.uid or its activation RPC.
+    console.log('CFISCAL_LAB_PHASE=apply_access_migrations');
     const directory = new URL('../supabase/migrations/', import.meta.url);
     for (const name of (await readdir(directory)).filter((n) => /^\d+.*\.sql$/.test(n)).sort()) {
       const sql = await readFile(new URL(name, directory), 'utf8');
@@ -154,6 +158,7 @@ export async function runIsolatedFixture(env, args) {
     const accessUrl = 'http://127.0.0.1:54381';
     const anon = issueLabToken(env.CFISCAL_LAB_JWT_SECRET, 'anon');
     const service = issueLabToken(env.CFISCAL_LAB_JWT_SECRET, 'service_role');
+    console.log('CFISCAL_LAB_PHASE=prepare_operator');
     const operator = await prepareOperator(access, service);
     for (const owner of owners)
       await access.query(

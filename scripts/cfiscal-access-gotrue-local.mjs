@@ -169,6 +169,36 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
             ? error.message
             : 'container_or_fixture_execution_failed';
         console.error('CFISCAL_ACCESS_GOTRUE_REASON=' + reason);
+        const code = error?.code;
+        if (typeof code === 'string' && /^[A-Z0-9_]{3,24}$/.test(code))
+          console.error('CFISCAL_LAB_ERROR_CODE=' + code);
+        if (
+          reason === 'container_or_fixture_execution_failed' ||
+          reason.includes('readiness_timeout')
+        ) {
+          try {
+            const logs = execFileSync('docker', [...args, 'logs', '--no-color', '--tail', '30'], {
+              env,
+              encoding: 'utf8',
+              timeout: 8000,
+              stdio: ['ignore', 'pipe', 'pipe'],
+            });
+            const safe = (logs + '\n' + String(error?.stderr ?? ''))
+              .replaceAll(env.CFISCAL_LAB_PG_PASSWORD, '[redacted]')
+              .replaceAll(env.CFISCAL_LAB_JWT_SECRET, '[redacted]')
+              .replace(/(?:eyJ[A-Za-z0-9_-]+\.){1,2}[A-Za-z0-9_-]+/g, '[redacted]')
+              .split(/\r?\n/)
+              .filter((line) =>
+                /error|fatal|unhealthy|failed|denied|invalid|not found|cannot|missing|exited/i.test(
+                  line,
+                ),
+              );
+            for (const line of safe.slice(-22))
+              console.error('CFISCAL_LAB_DIAG ' + line.slice(0, 280));
+          } catch {
+            console.error('CFISCAL_LAB_DIAG=container_logs_unavailable');
+          }
+        }
         process.exitCode = 3;
       } finally {
         try {
