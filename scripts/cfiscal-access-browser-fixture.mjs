@@ -86,9 +86,14 @@ export async function exerciseCustomer(browser, owner, otherCnpj, capturedInvite
     if (landing?.status() !== 200)
       throw Error('fixture_invite_landing_' + (landing?.status() ?? 'missing'));
     await page
-      .waitForURL((url) => url.origin === app && url.pathname === '/aceitar-convite',
-        { timeout: 8000 })
+      .waitForURL(
+        (url) =>
+          url.origin === app && ['/aceitar-convite', '/login'].includes(url.pathname),
+        { timeout: 8000 },
+      )
       .catch(() => { throw Error('fixture_invite_did_not_reach_portal'); });
+    if (new URL(page.url()).pathname !== '/aceitar-convite')
+      throw Error('fixture_invite_rejected_by_access');
     console.log('CFISCAL_LAB_PHASE=invite_portal_reached');
     await page.getByText(owner.email, { exact: true }).waitFor({ timeout: 15000 })
       .catch(() => { throw Error('fixture_invite_expected_identity_not_shown'); });
