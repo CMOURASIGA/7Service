@@ -26,6 +26,9 @@ function traceBrowser(page) {
     '/auth/v1/token',
     '/auth/v1/user',
     '/auth/v1/verify',
+    '/verify',
+    '/aceitar-convite',
+    '/api/auth/invite-eligibility',
     '/api/auth/internal-access',
     '/api/auth/activate',
     '/api/cfiscal/avulsa/session',
@@ -75,9 +78,20 @@ export async function exerciseCustomer(browser, owner, otherCnpj, capturedInvite
     const page = await invitation.newPage();
     traceBrowser(page);
     console.log('CFISCAL_LAB_PHASE=activate_customer_invite');
-    await page.goto(validInvitation(capturedInvite));
-    await page.waitForURL(app + '/aceitar-convite**');
-    await page.getByText(owner.email, { exact: true }).waitFor();
+    const landing = await page
+      .goto(validInvitation(capturedInvite), { waitUntil: 'domcontentloaded', timeout: 18000 })
+      .catch(() => { throw Error('fixture_invite_navigation_failed'); });
+    console.log('CFISCAL_LAB_PHASE=invite_navigation_returned');
+    if (landing?.status() !== 200)
+      throw Error('fixture_invite_landing_' + (landing?.status() ?? 'missing'));
+    await page
+      .waitForURL((url) => url.origin === app && url.pathname === '/aceitar-convite',
+        { timeout: 8000 })
+      .catch(() => { throw Error('fixture_invite_did_not_reach_portal'); });
+    console.log('CFISCAL_LAB_PHASE=invite_portal_reached');
+    await page.getByText(owner.email, { exact: true }).waitFor({ timeout: 15000 })
+      .catch(() => { throw Error('fixture_invite_expected_identity_not_shown'); });
+    console.log('CFISCAL_LAB_PHASE=invite_identity_confirmed');
     await page.getByLabel('Nova senha', { exact: true }).fill(password);
     await page.getByLabel('Confirmar nova senha').fill(password);
     const activation = page.waitForResponse(
