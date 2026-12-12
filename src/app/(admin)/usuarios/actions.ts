@@ -268,7 +268,8 @@ export async function createIdentityMembershipAction(
     // Customer invitations must always direct the recipient to the public
     // production portal, even when an internal operator uses a preview.
     // Preview SSO is protected by Vercel and must not be emailed to customers.
-    let siteOrigin = 'https://portal.consultservices.com.br';
+    const siteOrigin = 'https://portal.consultservices.com.br';
+    let redirectTo = new URL('/aceitar-convite', siteOrigin).toString();
     if (process.env.CFISCAL_ACCESS_GOTRUE_LAB_ENABLED === 'true') {
       if (
         process.env.NODE_ENV !== 'development' ||
@@ -281,10 +282,10 @@ export async function createIdentityMembershipAction(
       ) {
         return { error: 'Destino de convite de laboratório inválido.' };
       }
-      siteOrigin = 'http://127.0.0.1:54384';
+      redirectTo = 'http://127.0.0.1:54384/aceitar-convite';
     }
     const { data: invited, error: inviteError } = await db.auth.admin.inviteUserByEmail(email, {
-      redirectTo: new URL('/aceitar-convite', siteOrigin).toString(),
+      redirectTo,
     });
     if (inviteError || !invited.user) {
       return {

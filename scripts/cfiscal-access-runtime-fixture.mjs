@@ -252,13 +252,14 @@ export async function runIsolatedFixture(env, args) {
       ],
       {
         cwd: fileURLToPath(new URL('../', import.meta.url)),
-        env: portalEnv,
+        env: { ...portalEnv },
         detached: true,
         stdio: 'ignore',
       },
     );
     portal.on('error', () => {}); // Readiness will report a sanitized failure.
     await awaitHttp('http://127.0.0.1:54384/entrar', 'portal', portal);
+    await awaitHttp('http://127.0.0.1:54384/login', 'operator_portal', portal);
     console.log('CFISCAL_LAB_PHASE=portal_ready');
     const browser = await chromium.launch();
     try {

@@ -21,6 +21,8 @@ export function validInvitation(raw) {
 
 function traceBrowser(page) {
   const paths = new Set([
+    '/login',
+    '/entrar',
     '/auth/v1/token',
     '/auth/v1/user',
     '/auth/v1/verify',
@@ -138,9 +140,17 @@ export async function inviteCustomers(browser, pool, owners, operator, readLocal
     const page = await context.newPage();
     traceBrowser(page);
     console.log('CFISCAL_LAB_PHASE=operator_login_in_browser');
-    await page.goto(app + '/login');
-    await page.locator('input[name=email]').fill(operator.email);
-    await page.locator('input[name=password]').fill(operator.password);
+    // Wait for the development JS bundles, then exercise real keyboard events
+    // on the controlled form rather than filling the pre-hydrated HTML.
+    const loginPage = await page.goto(app + '/login', { waitUntil: 'networkidle' });
+    if (loginPage?.status() !== 200) throw Error('fixture_operator_login_page_not_ready');
+    const operatorEmail = page.getByLabel('E-mail', { exact: true });
+    const operatorPassword = page.getByLabel('Senha', { exact: true });
+    await operatorEmail.pressSequentially(operator.email, { delay: 12 });
+    await operatorPassword.pressSequentially(operator.password, { delay: 12 });
+    await operatorEmail.blur();
+    await operatorPassword.blur();
+    console.log('CFISCAL_LAB_PHASE=operator_form_ready');
     const signedIn = page
       .waitForResponse(
         (r) => r.url().startsWith(auth + '/auth/v1/token') && r.request().method() === 'POST',
