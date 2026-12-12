@@ -55,7 +55,7 @@ function traceBrowser(page) {
 }
 
 // Each context accepts only this lab's two HTTP origins and owns its own SSR cookies.
-async function newContext(browser) {
+async function newContext(browser, { suppressDevReload = false } = {}) {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   await context.route('**/*', (route) => {
     const origin = new URL(route.request().url()).origin;
@@ -64,7 +64,23 @@ async function newContext(browser) {
   await context.routeWebSocket('**/*', (socket) => {
     const url = new URL(socket.url());
     if (url.origin === 'ws://127.0.0.1:54384' && url.pathname === '/_next/hmr') {
-      socket.connectToServer();
+      const server = socket.connectToServer();
+      if (suppressDevReload) {
+        server.onMessage((frame) => {
+          // Next 16 sends reloadPage as JSON text. Binary React debug chunks
+          // and all other frames must reach the client unchanged for hydration.
+          if (typeof frame === 'string') {
+            let message;
+            try {
+              message = JSON.parse(frame);
+            } catch {
+              // Forward unknown wire formats unchanged.
+            }
+            if (message?.type === 'reloadPage') return;
+          }
+          socket.send(frame);
+        });
+      }
     } else {
       socket.close();
     }
@@ -135,7 +151,7 @@ export async function exerciseCustomer(
   readIdentityState,
 ) {
   const password = randomBytes(28).toString('base64url') + '1aA!';
-  const invitation = await newContext(browser);
+  const invitation = await newContext(browser, { suppressDevReload: true });
   try {
     const page = await invitation.newPage();
     traceBrowser(page);
