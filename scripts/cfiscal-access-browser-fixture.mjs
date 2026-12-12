@@ -28,6 +28,12 @@ function traceBrowser(page) {
     '/api/auth/activate',
     '/api/cfiscal/avulsa/session',
   ]);
+  page.on('requestfailed', (request) => {
+    const url = new URL(request.url());
+    if ([app, auth].includes(url.origin) && paths.has(url.pathname))
+      console.log('CFISCAL_LAB_BROWSER_FAILED=' + request.method() + ' ' + url.pathname);
+  });
+  page.on('pageerror', () => console.log('CFISCAL_LAB_BROWSER_PAGE_ERROR=true'));
   page.on('response', (response) => {
     const url = new URL(response.url());
     if ([app, auth].includes(url.origin) && paths.has(url.pathname))
@@ -135,8 +141,26 @@ export async function inviteCustomers(browser, pool, owners, operator, readLocal
     await page.goto(app + '/login');
     await page.locator('input[name=email]').fill(operator.email);
     await page.locator('input[name=password]').fill(operator.password);
-    await page.locator('button[type=submit]').click();
-    await page.waitForURL((url) => url.origin === app && url.pathname !== '/login');
+    const signedIn = page
+      .waitForResponse(
+        (r) => r.url().startsWith(auth + '/auth/v1/token') && r.request().method() === 'POST',
+        { timeout: 12000 },
+      )
+      .catch(() => {
+        throw Error('fixture_operator_browser_token_not_observed');
+      });
+    // Capture the token handshake separately from any Next redirect.
+    const [tokenResult] = await Promise.all([
+      signedIn,
+      page.locator('button[type=submit]').click(),
+    ]);
+    if (tokenResult.status() !== 200)
+      throw Error('fixture_operator_browser_token_' + tokenResult.status());
+    await page
+      .waitForURL((url) => url.origin === app && url.pathname !== '/login')
+      .catch(() => {
+        throw Error('fixture_operator_browser_redirect_missing');
+      });
     for (const owner of owners) {
       const paid = await pool.query(
         `select r.order_id from cfiscal_avulsa_lab.rights r
