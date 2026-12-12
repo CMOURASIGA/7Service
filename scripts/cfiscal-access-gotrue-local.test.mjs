@@ -8,7 +8,7 @@ import {
 
 const env = {
   CFISCAL_ACCESS_GOTRUE_LAB_ENABLED: 'true',
-  CFISCAL_LAB_GOTRUE_IMAGE: 'supabase/gotrue:v2-lab-local',
+  CFISCAL_LAB_GOTRUE_IMAGE: 'supabase/gotrue:v2.177.0',
   CFISCAL_LAB_SMTP_IMAGE: 'axllent/mailpit:v1-lab-local',
 };
 test('default denies before docker or local service creation', () => {

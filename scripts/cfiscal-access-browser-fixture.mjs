@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+
+const app = 'http://127.0.0.1:54384';
+const auth = 'http://127.0.0.1:54381';
+export function validInvitation(raw) {
+  const url = new URL(raw);
+  const redirect = url.searchParams.get('redirect_to');
+  if (
+    url.origin !== auth ||
+    url.username ||
+    url.password ||
+    !['/verify', '/auth/v1/verify'].includes(url.pathname) ||
+    url.searchParams.get('type') !== 'invite' ||
+    !url.searchParams.get('token') ||
+    redirect !== app + '/aceitar-convite'
+  )
+    throw Error('invalid_local_invitation');
+  return url.toString();
+}
+
+// Each context accepts only this lab's two HTTP origins and owns its own SSR cookies.
+async function newContext(browser) {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  await context.route('**/*', (route) => {
+    const origin = new URL(route.request().url()).origin;
+    return [app, auth].includes(origin) ? route.continue() : route.abort();
+  });
+  await context.routeWebSocket('**/*', (socket) => socket.close());
+  return context;
+}
+
+export async function exerciseCustomer(browser, owner, otherCnpj, capturedInvite) {
+  const password = randomBytes(28).toString('base64url') + '1aA!';
+  const invitation = await newContext(browser);
+  try {
+    const page = await invitation.newPage();
+    await page.goto(validInvitation(capturedInvite));
+    await page.waitForURL(app + '/aceitar-convite**');
+    await page.getByText(owner.email, { exact: true }).waitFor();
+    await page.getByLabel('Nova senha', { exact: true }).fill(password);
+    await page.getByLabel('Confirmar nova senha').fill(password);
+    const activation = page.waitForResponse(
+      (r) => r.url() === app + '/api/auth/activate' && r.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: 'Salvar senha' }).click();
+    const response = await activation;
+    assert.equal(response.status(), 200);
+    assert.equal((await response.json()).activated, true);
+  } finally {
+    await invitation.close();
+  }
+
+  const login = await newContext(browser);
+  try {
+    const page = await login.newPage();
+    await page.goto(app + '/entrar');
+    const session = (method, cnpj) =>
+      page.evaluate(
+        async ({ method, cnpj }) => {
+          const response = await fetch('/api/cfiscal/avulsa/session?cnpj=' + cnpj, {
+            method,
+            redirect: 'error',
+          });
+          return { status: response.status, body: await response.json() };
+        },
+        { method, cnpj },
+      );
+    assert.equal((await session('GET', owner.cnpj)).status, 401);
+    await page.getByLabel('E-mail').fill(owner.email);
+    await page.getByLabel('Senha', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await page.waitForURL(app + '/meus-sistemas**');
+    for (const method of ['POST', 'GET', 'GET']) {
+      const response = await session(method, owner.cnpj);
+      assert.equal(response.status, 200);
+      assert.deepEqual(response.body, {
+        authorized: true,
+        consultation: 'paid',
+        amountCents: 0,
+        orderId: owner.id,
+        role: 'customer',
+      });
+    }
+    for (const cnpj of [otherCnpj, '22222222000191']) {
+      const response = await session('GET', cnpj);
+      assert.equal(response.status, 200);
+      assert.deepEqual(response.body, {
+        authorized: true,
+        consultation: 'not_paid',
+        amountCents: 1500,
+      });
+    }
+  } finally {
+    await login.close();
+  }
+}
+
+// The operator must already exist in this freshly initialized Access database,
+// with users.manage assigned through its original RBAC migrations.
+export async function inviteCustomers(browser, pool, owners, operator, readLocalMail) {
+  assert.match(operator.email, /^fixture-[a-z0-9-]+@example\.invalid$/);
+  const context = await newContext(browser);
+  try {
+    const page = await context.newPage();
+    await page.goto(app + '/login');
+    await page.locator('input[name=email]').fill(operator.email);
+    await page.locator('input[name=password]').fill(operator.password);
+    await page.locator('button[type=submit]').click();
+    await page.waitForURL((url) => url.origin === app && url.pathname !== '/login');
+    for (const owner of owners) {
+      const paid = await pool.query(
+        `select r.order_id from cfiscal_avulsa_lab.rights r
+        join cfiscal_avulsa_lab.orders o on r.order_id=o.id
+        join cfiscal_avulsa_lab.credits c on c.credit_id=r.credit_id and c.order_id=o.id
+        where r.customer_id=$1 and r.cnpj=$2 and o.email=$3 and o.state='paid'
+        and o.amount_cents=1500 and c.source='bank_statement_sandbox'`,
+        [owner.customerId, owner.cnpj, owner.email],
+      );
+      assert.deepEqual(paid.rows, [{ order_id: owner.id }]);
+      await page.goto(app + '/usuarios');
+      const form = page.locator('form').filter({ has: page.locator('input[name=firstName]') });
+      await form.locator('[name=firstName]').fill('Cliente');
+      await form.locator('[name=lastName]').fill('Sintético');
+      await form.locator('[name=email]').fill(owner.email);
+      await form.locator('[name=clientId]').selectOption(owner.customerId);
+      await form.getByRole('button', { name: 'Cadastrar ou vincular' }).click();
+      await form.getByRole('status').waitFor();
+      const link = await readLocalMail(owner.email);
+      await exerciseCustomer(
+        browser,
+        owner,
+        owners.find((other) => other.id !== owner.id).cnpj,
+        link,
+      );
+    }
+    const q = await pool.query(
+      'select count(*)::int as orders, sum(amount_cents)::int as cents from cfiscal_avulsa_lab.orders',
+    );
+    assert.deepEqual(q.rows, [{ orders: 2, cents: 3000 }]);
+  } finally {
+    await context.close();
+  }
+}

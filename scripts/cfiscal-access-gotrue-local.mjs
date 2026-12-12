@@ -6,9 +6,11 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const allowedImages = {
-  postgres: 'postgres:16',
-  auth: /^(?:supabase\/(?:gotrue|auth)):[a-zA-Z0-9._-]+$/,
-  smtp: /^(?:axllent\/mailpit|mailhog\/mailhog):[a-zA-Z0-9._-]+$/,
+  postgres: 'supabase/postgres:17.6.1.136',
+  rest: 'postgrest/postgrest:v14.18',
+  gateway: 'nginx:1.28-alpine',
+  auth: /^supabase\/gotrue:v2\.177\.0$/,
+  smtp: /^axllent\/mailpit:[a-zA-Z0-9._-]+$/,
 };
 export const block = (reason) => ({ ok: false, reason });
 export function inspectConfig(env = process.env) {
@@ -30,6 +32,13 @@ export function inspectConfig(env = process.env) {
   ]) {
     if (env[key]) return block('external_configuration_denied_' + key);
   }
+  // Next automatically loads these files even when a clean env is passed.
+  if (
+    ['.env', '.env.local', '.env.development', '.env.development.local'].some((name) =>
+      existsSync(resolve(root, name)),
+    )
+  )
+    return block('dotenv_files_denied_use_clean_checkout');
   if (env.CFISCAL_LAB_GOTRUE_IMAGE && !allowedImages.auth.test(env.CFISCAL_LAB_GOTRUE_IMAGE))
     return block('official_gotrue_image_required');
   if (env.CFISCAL_LAB_SMTP_IMAGE && !allowedImages.smtp.test(env.CFISCAL_LAB_SMTP_IMAGE))
@@ -93,7 +102,13 @@ export function runLocalPreflight(env = process.env, command = execFileSync) {
   const localSmtp =
     env.CFISCAL_LAB_SMTP_IMAGE ?? available.find((name) => allowedImages.smtp.test(name));
   if (!localSmtp) return block('local_smtp_capture_image_not_cached');
-  for (const image of [allowedImages.postgres, officialAuth, localSmtp]) {
+  for (const image of [
+    allowedImages.postgres,
+    allowedImages.rest,
+    allowedImages.gateway,
+    officialAuth,
+    localSmtp,
+  ]) {
     try {
       command('docker', ['image', 'inspect', image, '--format', '{{.Id}}'], {
         encoding: 'utf8',
@@ -112,7 +127,7 @@ export function runLocalPreflight(env = process.env, command = execFileSync) {
   return {
     ok: true,
     migrations: migrations.count,
-    postgres: 'postgres:16',
+    postgres: allowedImages.postgres,
     auth: officialAuth,
     smtp: localSmtp,
   };
@@ -133,7 +148,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       // Only images already in Docker's cache are allowed. No migrations
       // from production, external SMTP or external network are used.
       const env = {
-        ...process.env,
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        CFISCAL_ACCESS_GOTRUE_LAB_ENABLED: 'true',
         CFISCAL_LAB_GOTRUE_IMAGE: output.auth,
         CFISCAL_LAB_SMTP_IMAGE: output.smtp,
         CFISCAL_LAB_PG_PASSWORD: randomBytes(24).toString('hex'),
@@ -143,28 +160,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const project = 'cfiscal-auth-' + randomBytes(5).toString('hex');
       const args = ['compose', '-p', project, '-f', compose];
       try {
-        execFileSync('docker', [...args, 'up', '-d', '--pull', 'never', '--no-build', '--wait'], {
-          env,
-          encoding: 'utf8',
-          timeout: 100000,
-          stdio: ['ignore', 'pipe', 'pipe'],
-        });
-        console.log('CFISCAL_ACCESS_GOTRUE_BOOT=LOCAL_CONTAINERS_STARTED');
-        // Do not imply Access activation or an authorized consultation from
-        // a standalone GoTrue /health response. The original Access activation
-        // RPC and migration chain must be verified in a separately reviewed
-        // integration fixture before any invitation is issued.
-        console.log('CFISCAL_ACCESS_GOTRUE_INVITE=NOT_RUN');
-        console.log('CFISCAL_ACCESS_GOTRUE_ACTIVATION=NOT_RUN');
-        console.log('CFISCAL_ACCESS_GOTRUE_LOGIN=NOT_RUN');
-        console.log('CFISCAL_ACCESS_GOTRUE_CFISCAL=NOT_RUN');
-        console.error(
-          'CFISCAL_ACCESS_GOTRUE_REASON=original_Access_activation_fixture_not_verified',
-        );
-        process.exitCode = 3;
+        const { runIsolatedFixture } = await import('./cfiscal-access-runtime-fixture.mjs');
+        await runIsolatedFixture(env, args);
+        console.log('CFISCAL_ACCESS_GOTRUE_E2E=PASS');
       } catch (error) {
-        console.error('CFISCAL_ACCESS_GOTRUE_BOOT=FAILED');
-        console.error('CFISCAL_ACCESS_GOTRUE_REASON=local_container_start_failed');
+        const reason =
+          error instanceof Error && /^fixture_[a-zA-Z0-9_.-]+$/.test(error.message)
+            ? error.message
+            : 'container_or_fixture_execution_failed';
+        console.error('CFISCAL_ACCESS_GOTRUE_REASON=' + reason);
         process.exitCode = 3;
       } finally {
         try {
