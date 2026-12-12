@@ -72,7 +72,13 @@ async function newContext(browser) {
   return context;
 }
 
-export async function exerciseCustomer(browser, owner, otherCnpj, capturedInvite) {
+export async function exerciseCustomer(
+  browser,
+  owner,
+  otherCnpj,
+  capturedInvite,
+  readIdentityState,
+) {
   const password = randomBytes(28).toString('base64url') + '1aA!';
   const invitation = await newContext(browser);
   try {
@@ -81,30 +87,56 @@ export async function exerciseCustomer(browser, owner, otherCnpj, capturedInvite
     console.log('CFISCAL_LAB_PHASE=activate_customer_invite');
     const landing = await page
       .goto(validInvitation(capturedInvite), { waitUntil: 'domcontentloaded', timeout: 18000 })
-      .catch(() => { throw Error('fixture_invite_navigation_failed'); });
+      .catch(() => {
+        throw Error('fixture_invite_navigation_failed');
+      });
     console.log('CFISCAL_LAB_PHASE=invite_navigation_returned');
     if (landing?.status() !== 200)
       throw Error('fixture_invite_landing_' + (landing?.status() ?? 'missing'));
     await page
       .waitForURL(
-        (url) =>
-          url.origin === app && ['/aceitar-convite', '/login'].includes(url.pathname),
+        (url) => url.origin === app && ['/aceitar-convite', '/login'].includes(url.pathname),
         { timeout: 8000 },
       )
-      .catch(() => { throw Error('fixture_invite_did_not_reach_portal'); });
+      .catch(() => {
+        throw Error('fixture_invite_did_not_reach_portal');
+      });
     if (new URL(page.url()).pathname !== '/aceitar-convite')
       throw Error('fixture_invite_rejected_by_access');
     console.log('CFISCAL_LAB_PHASE=invite_portal_reached');
-    await page.getByText(owner.email, { exact: true }).waitFor({ timeout: 15000 })
-      .catch(() => { throw Error('fixture_invite_expected_identity_not_shown'); });
+    await page
+      .getByText(owner.email, { exact: true })
+      .waitFor({ timeout: 15000 })
+      .catch(() => {
+        throw Error('fixture_invite_expected_identity_not_shown');
+      });
     console.log('CFISCAL_LAB_PHASE=invite_identity_confirmed');
     await page.getByLabel('Nova senha', { exact: true }).fill(password);
     await page.getByLabel('Confirmar nova senha').fill(password);
-    const activation = page.waitForResponse(
-      (r) => r.url() === app + '/api/auth/activate' && r.request().method() === 'POST',
-    );
-    await page.getByRole('button', { name: 'Salvar senha' }).click();
-    const response = await activation;
+    // No URL query, fragments, tokens, emails, request/response bodies or cookies in diagnostics.
+    const activationPath = '/api/auth/activate';
+    const isActivation = (request) => {
+      const url = new URL(request.url());
+      return url.origin === app && url.pathname === activationPath && request.method() === 'POST';
+    };
+    page.on('request', (request) => {
+      if (isActivation(request)) console.log('CFISCAL_LAB_PHASE=activation_post_attempted');
+    });
+    page.on('framenavigated', (frame) => {
+      if (frame !== page.mainFrame()) return;
+      const url = new URL(frame.url());
+      if (url.origin === app && url.pathname === '/aceitar-convite')
+        console.log('CFISCAL_LAB_PHASE=invite_page_navigated_after_submit');
+    });
+    console.log('CFISCAL_LAB_ACTIVATION_IDENTITY_BEFORE=' + (await readIdentityState(owner.email)));
+    const [response] = await Promise.all([
+      page
+        .waitForResponse((result) => isActivation(result.request()), { timeout: 16000 })
+        .catch(() => null),
+      page.getByRole('button', { name: 'Salvar senha' }).click(),
+    ]);
+    console.log('CFISCAL_LAB_ACTIVATION_IDENTITY_AFTER=' + (await readIdentityState(owner.email)));
+    if (!response) throw Error('fixture_invite_activation_response_not_observed');
     assert.equal(response.status(), 200);
     assert.equal((await response.json()).activated, true);
   } finally {
@@ -160,7 +192,14 @@ export async function exerciseCustomer(browser, owner, otherCnpj, capturedInvite
 
 // The operator must already exist in this freshly initialized Access database,
 // with users.manage assigned through its original RBAC migrations.
-export async function inviteCustomers(browser, pool, owners, operator, readLocalMail) {
+export async function inviteCustomers(
+  browser,
+  pool,
+  owners,
+  operator,
+  readLocalMail,
+  readIdentityState,
+) {
   assert.match(operator.email, /^fixture-[a-z0-9-]+@example\.invalid$/);
   const context = await newContext(browser);
   try {
@@ -218,6 +257,7 @@ export async function inviteCustomers(browser, pool, owners, operator, readLocal
         owner,
         owners.find((other) => other.id !== owner.id).cnpj,
         link,
+        readIdentityState,
       );
     }
     const q = await pool.query(

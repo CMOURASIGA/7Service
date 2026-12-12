@@ -264,7 +264,17 @@ export async function runIsolatedFixture(env, args) {
     console.log('CFISCAL_LAB_PHASE=portal_ready');
     const browser = await chromium.launch();
     try {
-      await inviteCustomers(browser, commercial, owners, operator, readLocalMail);
+      await inviteCustomers(browser, commercial, owners, operator, readLocalMail, async (email) => {
+        if (!owners.some((owner) => owner.email === email))
+          throw Error('fixture_unexpected_identity');
+        const result = await access.query(
+          'select status from public.identities where lower(email) = lower($1)',
+          [email],
+        );
+        if (result.rowCount !== 1) return 'IDENTITY_COUNT_' + result.rowCount;
+        const state = result.rows[0].status;
+        return ['PENDING_INVITE', 'ACTIVE'].includes(state) ? state : 'OTHER';
+      });
     } finally {
       await browser.close();
     }
