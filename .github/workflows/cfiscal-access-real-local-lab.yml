@@ -95,7 +95,6 @@ jobs:
           docker pull supabase/postgres:17.6.1.136
           docker pull supabase/gotrue:v2.177.0
           docker pull postgrest/postgrest:v14.18
-          docker pull axllent/mailpit:1.24.2
           docker pull nginx:1.28-alpine
       - name: Prove the develop consultation route with real disposable GoTrue
         if: steps.scope.outputs.enabled == 'true'

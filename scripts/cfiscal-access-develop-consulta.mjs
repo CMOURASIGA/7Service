@@ -85,7 +85,7 @@ try {
   console.log('CFISCAL_DEVELOP_SHA=' + expectedSha);
   phase = 'boot_local_auth';
   setup = true;
-  docker('up', '-d', '--pull', 'never', '--no-build', '--wait', 'postgres', 'mail', 'relay', 'gateway');
+  docker('up', '-d', '--pull', 'never', '--no-build', '--wait', 'postgres', 'relay', 'gateway');
   await openLoopbackRelays(env, args, relays, true);
   await awaitHttp(authUrl + '/auth/v1/health', 'official_gotrue');
   const allowed = await syntheticUser();
