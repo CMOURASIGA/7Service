@@ -41,7 +41,7 @@ async function readLocalMail(email) {
   throw Error('fixture_local_mail_timeout');
 }
 
-function issueLabToken(secret, role) {
+export function issueLabToken(secret, role) {
   const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const payload =
     enc({ alg: 'HS256', typ: 'JWT' }) +
@@ -50,7 +50,7 @@ function issueLabToken(secret, role) {
   return payload + '.' + createHmac('sha256', secret).update(payload).digest('base64url');
 }
 
-async function awaitHttp(url, phase, child) {
+export async function awaitHttp(url, phase, child) {
   for (let i = 0; i < 90; i++) {
     if (child && (child.exitCode !== null || child.signalCode !== null))
       throw Error('fixture_' + phase + '_process_exited');
@@ -100,7 +100,7 @@ async function prepareOperator(pool, token) {
 // Docker may deny the host access to ports on an internal network. Keep
 // the network internal and transport only these fixed local lab services
 // through the stdout/stdin of a process in this Compose project's relay.
-async function openLoopbackRelays(env, args, servers) {
+export async function openLoopbackRelays(env, args, servers, developAuth = false) {
   const children = new Set();
   const sockets = new Set();
   servers.closeAll = () => {
@@ -112,6 +112,7 @@ async function openLoopbackRelays(env, args, servers) {
     [54382, 'postgres', 5432],
     [54383, 'mail', 8025],
     [54381, 'gateway', 8080],
+    ...(developAuth ? [[54321, 'gateway', 8080]] : []),
   ]) {
     const server = createServer((socket) => {
       sockets.add(socket);

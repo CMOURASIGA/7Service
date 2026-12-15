@@ -47,3 +47,38 @@ jobs:
           set -euo pipefail
           node scripts/cfiscal-access-gotrue-local.mjs --run | tee "$RUNNER_TEMP/cfiscal-access-lab.log"
           grep -Fx 'CFISCAL_ACCESS_GOTRUE_E2E=PASS' "$RUNNER_TEMP/cfiscal-access-lab.log"
+  develop-consulta:
+    if: >-
+      github.ref == 'refs/heads/feat/cfiscal-consulta-avulsa-isolada-20261211' &&
+      github.event_name == 'push' &&
+      contains(github.event.head_commit.message, '[cfiscal-consulta-run]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5c918cc224c4e6f6ecb4e0563354654a2d0ea157
+          path: develop-subject
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare dependencies and approved public images
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm ci --ignore-scripts --prefix develop-subject
+          npx --no-install playwright install --with-deps chromium
+          docker pull supabase/postgres:17.6.1.136
+          docker pull supabase/gotrue:v2.177.0
+          docker pull postgrest/postgrest:v14.18
+          docker pull axllent/mailpit:1.24.2
+          docker pull nginx:1.28-alpine
+      - name: Prove the develop consultation route with real disposable GoTrue
+        run: |
+          set -euo pipefail
+          node scripts/cfiscal-access-develop-consulta.mjs develop-subject | tee "$RUNNER_TEMP/cfiscal-develop-consulta.log"
+          grep -Fx 'CFISCAL_DEVELOP_CONSULTA=PASS' "$RUNNER_TEMP/cfiscal-develop-consulta.log"
