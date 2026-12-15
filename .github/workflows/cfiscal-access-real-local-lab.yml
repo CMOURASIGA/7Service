@@ -40,6 +40,7 @@ jobs:
           docker pull nginx:1.28-alpine
       - name: Fail the runner unless the original Access journey actually passes
         env:
+          CFISCAL_PIX_EVENTS_LAB: 'true'
           CFISCAL_ACCESS_GOTRUE_LAB_ENABLED: 'true'
           CFISCAL_LAB_SMTP_IMAGE: 'axllent/mailpit:v1.24.2'
         run: |

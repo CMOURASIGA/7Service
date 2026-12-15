@@ -15,6 +15,10 @@ export async function confirmTestOrders(pool) {
     import.meta.url,
   );
   await pool.query(await readFile(fixture, 'utf8'));
+  if (process.env.CFISCAL_PIX_EVENTS_LAB === 'true') {
+    const { confirmPixEvents } = await import('./cfiscal-access-pix-fixture.mjs');
+    return confirmPixEvents(pool);
+  }
   const operator = createLabOperator();
   const ledger = new CfiscalSyntheticStatementReconciler({ pool, operatorSecret: operator.secret });
   const service = new ConsultaAvulsaPostgres({
