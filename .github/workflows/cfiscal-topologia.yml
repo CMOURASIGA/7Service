@@ -1,0 +1,22 @@
+name: CFiscal isolated container topology
+on:
+  push:
+    branches: [feat/cfiscal-consulta-avulsa-isolada-20261211]
+    paths: ['tests/lab-topologia/**', '.github/workflows/cfiscal-topologia.yml']
+permissions:
+  contents: read
+jobs:
+  topology:
+    if: github.event.head_commit.message == 'Validate CFiscal synthetic container topology'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tests/lab-topologia
+      - name: Prepare public Python image
+        run: docker pull python:3.12-slim
+      - name: Verify isolation, synthetic delivery and cleanup
+        run: bash tests/lab-topologia/runner.sh
