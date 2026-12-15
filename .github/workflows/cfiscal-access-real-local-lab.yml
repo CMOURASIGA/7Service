@@ -6,6 +6,12 @@ on:
     paths:
       - .github/workflows/cfiscal-access-real-local-lab.yml
       - scripts/cfiscal-access-*
+  pull_request:
+    branches: [develop]
+    types: [synchronize]
+    paths:
+      - .github/workflows/cfiscal-access-real-local-lab.yml
+      - scripts/cfiscal-access-develop-consulta.mjs
   workflow_dispatch:
     inputs:
       run_disposable_lab:
@@ -49,24 +55,38 @@ jobs:
           grep -Fx 'CFISCAL_ACCESS_GOTRUE_E2E=PASS' "$RUNNER_TEMP/cfiscal-access-lab.log"
   develop-consulta:
     if: >-
-      github.ref == 'refs/heads/feat/cfiscal-consulta-avulsa-isolada-20261211' &&
-      github.event_name == 'push' &&
-      contains(github.event.head_commit.message, '[cfiscal-consulta-run]')
+      (github.ref == 'refs/heads/feat/cfiscal-consulta-avulsa-isolada-20261211' &&
+       github.event_name == 'push' &&
+       contains(github.event.head_commit.message, '[cfiscal-consulta-run]')) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.number == 33 &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.head.ref == 'feat/cfiscal-consulta-avulsa-isolada-20261211')
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - id: scope
+        name: Limit the lab to an explicit marker on this commit
+        run: |
+          if git log -1 --format=%B | grep -Fq '[cfiscal-consulta-run]'; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.scope.outputs.enabled == 'true'
+        uses: actions/checkout@v4
         with:
           ref: 5c918cc224c4e6f6ecb4e0563354654a2d0ea157
           path: develop-subject
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - if: steps.scope.outputs.enabled == 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: '24'
       - name: Prepare dependencies and approved public images
+        if: steps.scope.outputs.enabled == 'true'
         run: |
           set -euo pipefail
           npm ci --ignore-scripts
@@ -78,6 +98,7 @@ jobs:
           docker pull axllent/mailpit:1.24.2
           docker pull nginx:1.28-alpine
       - name: Prove the develop consultation route with real disposable GoTrue
+        if: steps.scope.outputs.enabled == 'true'
         run: |
           set -euo pipefail
           node scripts/cfiscal-access-develop-consulta.mjs develop-subject | tee "$RUNNER_TEMP/cfiscal-develop-consulta.log"
