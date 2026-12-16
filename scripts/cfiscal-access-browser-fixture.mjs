@@ -310,7 +310,7 @@ export async function prepareActivationRoutes(request, { anonymous = false } = {
     ['/aceitar-convite', 200],
     // Anonymous preflight must confirm the route refuses unauthenticated access.
     ['/api/auth/invite-eligibility', anonymous ? 401 : 403],
-    ['/api/auth/activate', 405],
+    ['/api/auth/activate', anonymous ? 401 : 405],
     // The recovery test visits the dashboard only after the genuine first login.
     ...(anonymous ? [] : [['/meus-sistemas', 200]]),
   ];
