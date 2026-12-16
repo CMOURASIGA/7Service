@@ -304,13 +304,15 @@ export async function exerciseCustomer(
 }
 
 // Compile the relevant development routes before any invitation is opened.
-export async function prepareActivationRoutes(request) {
+export async function prepareActivationRoutes(request, { anonymous = false } = {}) {
   const routes = [
     ['/auth/confirm', 307],
     ['/aceitar-convite', 200],
-    ['/api/auth/invite-eligibility', 403],
+    // Anonymous preflight must confirm the route refuses unauthenticated access.
+    ['/api/auth/invite-eligibility', anonymous ? 401 : 403],
     ['/api/auth/activate', 405],
-    ['/meus-sistemas', 200],
+    // The recovery test visits the dashboard only after the genuine first login.
+    ...(anonymous ? [] : [['/meus-sistemas', 200]]),
   ];
   for (const [path, status] of routes) {
     const response = await request.get(app + path, { maxRedirects: 0, timeout: 60000 });

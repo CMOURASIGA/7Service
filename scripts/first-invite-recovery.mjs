@@ -35,7 +35,7 @@ export async function prove({access,service,browser,readLocalMail}) {
   assert.equal(await state(),'PENDING_INVITE');
   const link=await readLocalMail(email);
   const context=await browser.newContext();
-  try {await prepareActivationRoutes(context.request);} finally {await context.close();}
+  try {await prepareActivationRoutes(context.request, { anonymous: true });} finally {await context.close();}
   await exerciseCustomer(browser,{email,cnpj:'00000000000191'},null,link,state,true);
   assert.equal(await state(),'ACTIVE');
   const messages=await fetch('http://127.0.0.1:54383/api/v1/messages',{redirect:'error'});
