@@ -168,6 +168,7 @@ export async function runIsolatedFixture(env, args) {
   }
   if (!/^[0-9a-f]{48}$/.test(env.CFISCAL_LAB_PG_PASSWORD))
     throw Error('fixture_synthetic_password_required');
+  const recoveryOnly = process.argv.includes('--reconcile-first-invite');
   boot('postgres', 'mail', 'relay');
   const relays = { listeners: [], closeAll() {} };
   const config = {
@@ -190,7 +191,7 @@ export async function runIsolatedFixture(env, args) {
     console.log('CFISCAL_ACCESS_GOTRUE_BOOT=LOCAL_AUTH_READY');
     console.log('CFISCAL_LAB_PHASE=prepare_disposable_db');
     await access.query('create database cfiscal_avulsa_disposable');
-    const owners = await confirmTestOrders(commercial);
+    const owners = recoveryOnly ? [] : await confirmTestOrders(commercial);
     console.log('CFISCAL_ACCESS_FIXTURE_SETTLED_ORDERS=' + owners.length);
     // These migrations belong to Access. Never synthesize auth.users, auth.uid or its activation RPC.
     console.log('CFISCAL_LAB_PHASE=apply_access_migrations');
@@ -214,7 +215,7 @@ export async function runIsolatedFixture(env, args) {
     const anon = issueLabToken(env.CFISCAL_LAB_JWT_SECRET, 'anon');
     const service = issueLabToken(env.CFISCAL_LAB_JWT_SECRET, 'service_role');
     console.log('CFISCAL_LAB_PHASE=prepare_operator');
-    const operator = await prepareOperator(access, service);
+    const operator = recoveryOnly ? null : await prepareOperator(access, service);
     for (const owner of owners)
       await access.query(
         "insert into public.clients(id,person_type,document,legal_name) values($1,'PJ',$2,'Empresa Sintética')",
@@ -265,6 +266,17 @@ export async function runIsolatedFixture(env, args) {
     console.log('CFISCAL_LAB_PHASE=portal_ready');
     const browser = await chromium.launch();
     try {
+      if (recoveryOnly) {
+        const names = JSON.parse(execFileSync('docker',['network','inspect',args[2]+'_isolated'],{encoding:'utf8'}));
+        if (names.length!==1 || !names[0].Internal || Object.keys(names[0].Containers).length!==6) throw Error('fixture_network_invalid');
+        for (const id of Object.keys(names[0].Containers)) {
+          const [c]=JSON.parse(execFileSync('docker',['inspect',id],{encoding:'utf8'}));
+          if(Object.keys(c.NetworkSettings.Networks).length!==1 || Object.keys(c.HostConfig.PortBindings||{}).length) throw Error('fixture_network_invalid');
+        }
+        const {prove}=await import('./first-invite-recovery.mjs');
+        await prove({access,service,browser,readLocalMail});
+        return;
+      }
       await inviteCustomers(browser, commercial, owners, operator, readLocalMail, async (email) => {
         if (!owners.some((owner) => owner.email === email))
           throw Error('fixture_unexpected_identity');

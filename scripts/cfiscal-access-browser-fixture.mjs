@@ -149,6 +149,7 @@ export async function exerciseCustomer(
   otherCnpj,
   capturedInvite,
   readIdentityState,
+  activationOnly = false,
 ) {
   const password = randomBytes(28).toString('base64url') + '1aA!';
   const invitation = await newContext(browser, { suppressDevReload: true });
@@ -224,6 +225,7 @@ export async function exerciseCustomer(
       if (isActivation(request)) console.log('CFISCAL_LAB_PHASE=activation_post_attempted');
     });
     await observeActivationNavigation(page);
+    if (activationOnly) assert.equal(await readIdentityState(owner.email), 'PENDING_INVITE');
     console.log('CFISCAL_LAB_ACTIVATION_IDENTITY_BEFORE=' + (await readIdentityState(owner.email)));
     const [response] = await Promise.all([
       page
@@ -270,11 +272,12 @@ export async function exerciseCustomer(
         },
         { method, cnpj },
       );
-    assert.equal((await session('GET', owner.cnpj)).status, 401);
+    if (!activationOnly) assert.equal((await session('GET', owner.cnpj)).status, 401);
     await page.getByLabel('E-mail').fill(owner.email);
     await page.getByLabel('Senha', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await page.waitForURL(app + '/meus-sistemas**');
+    if (activationOnly) return;
     for (const method of ['POST', 'GET', 'GET']) {
       const response = await session(method, owner.cnpj);
       assert.equal(response.status, 200);
@@ -301,7 +304,7 @@ export async function exerciseCustomer(
 }
 
 // Compile the relevant development routes before any invitation is opened.
-async function prepareActivationRoutes(request) {
+export async function prepareActivationRoutes(request) {
   const routes = [
     ['/auth/confirm', 307],
     ['/aceitar-convite', 200],

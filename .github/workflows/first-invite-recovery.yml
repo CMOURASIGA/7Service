@@ -1,0 +1,54 @@
+name: CFiscal first invite recovery
+on:
+  pull_request:
+    types: [synchronize]
+    branches: [develop]
+permissions:
+  contents: read
+jobs:
+  test:
+    if: >-
+      github.repository == 'CMOURASIGA/7Service' &&
+      github.event.number == 33 &&
+      github.event.pull_request.base.repo.full_name == github.repository &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'develop' &&
+      github.event.pull_request.head.ref == 'feat/cfiscal-consulta-avulsa-isolada-20261211' &&
+      github.event.after == github.event.pull_request.head.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Require exact opt-in subject on the reviewed head
+        id: gate
+        shell: bash
+        run: |
+          if git log -1 --format=%s | grep -Fxq '[cfiscal-first-invite-recovery]'; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.enabled == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare dependencies and pinned public images on this disposable runner
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          npm ci --ignore-scripts
+          npx --no-install playwright install --with-deps chromium
+          docker pull supabase/postgres:17.6.1.136
+          docker pull supabase/gotrue:v2.177.0
+          docker pull postgrest/postgrest:v14.18
+          docker pull axllent/mailpit:v1.24.2
+          docker pull nginx:1.28-alpine
+      - name: Fail the runner unless the original Access journey actually passes
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          CFISCAL_ACCESS_GOTRUE_LAB_ENABLED: 'true'
+          CFISCAL_LAB_SMTP_IMAGE: 'axllent/mailpit:v1.24.2'
+        run: |
+          set -euo pipefail
+          node scripts/cfiscal-access-gotrue-local.mjs --run --reconcile-first-invite | tee "$RUNNER_TEMP/cfiscal-access-lab.log"
+          grep -Fx 'FIRST_INVITE_RECOVERY=PASS' "$RUNNER_TEMP/cfiscal-access-lab.log"
