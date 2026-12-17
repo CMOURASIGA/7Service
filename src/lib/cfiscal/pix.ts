@@ -77,15 +77,26 @@ export async function currentCustomer() {
   return data;
 }
 
+export async function findIdentity(db: SupabaseClient, email: string) {
+  const { data, error } = await db
+    .from('identities')
+    .select('id,status,auth_user_id,email')
+    .ilike('email', email.replace(/[\\%_*]/g, '\\export async function deliver'))
+    .maybeSingle();
+  if (
+    error ||
+    (data &&
+      (data.email.toLowerCase() !== email ||
+        !['ACTIVE', 'PENDING_INVITE'].includes(data.status) ||
+        (data.status === 'ACTIVE' && !data.auth_user_id)))
+  )
+    throw Error('identity');
+  return data;
+}
+
 export async function deliver(id: string, email: string, payment: string) {
   const db = database();
-  const found = await db
-    .from('identities')
-    .select('id,status,auth_user_id')
-    .eq('email', email)
-    .maybeSingle();
-  if (found.error) throw Error('identity');
-  let identity = found.data;
+  let identity = await findIdentity(db, email);
   if (!identity) {
     const created = await db
       .from('identities')
@@ -96,7 +107,7 @@ export async function deliver(id: string, email: string, payment: string) {
         client_id: null,
         status: 'PENDING_INVITE',
       })
-      .select('id,status,auth_user_id')
+      .select('id,status,auth_user_id,email')
       .single();
     if (!created.data || created.error) throw Error('retry');
     identity = created.data;
@@ -112,7 +123,7 @@ export async function deliver(id: string, email: string, payment: string) {
       .from('identities')
       .update({ auth_user_id: user.id })
       .eq('id', identity.id)
-      .eq('email', email)
+      .eq('email', identity.email)
       .eq('status', 'PENDING_INVITE')
       .is('auth_user_id', null)
       .select('id')

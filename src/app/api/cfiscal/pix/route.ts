@@ -1,4 +1,12 @@
-import { currentCustomer, database, ledger, mercado, settings, validCnpj } from '@/lib/cfiscal/pix';
+import {
+  findIdentity,
+  currentCustomer,
+  database,
+  ledger,
+  mercado,
+  settings,
+  validCnpj,
+} from '@/lib/cfiscal/pix';
 
 const reply = (status: string, code = 200, pix?: string) =>
   Response.json({ status, pix }, { status: code, headers: { 'Cache-Control': 'no-store' } });
@@ -16,7 +24,12 @@ export async function POST(req: Request) {
       .trim()
       .toLowerCase();
     const cnpj = String(input.cnpj || '').replace(/[./ -]/g, '');
-    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validCnpj(cnpj))
+    if (
+      email.includes('*') ||
+      email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !validCnpj(cnpj)
+    )
       return reply('invalid', 400);
     const db = database();
     const customer = await currentCustomer();
@@ -45,16 +58,7 @@ export async function POST(req: Request) {
     if (input.check === true) return reply('pending');
     if (process.env.CFISCAL_PIX_SALES !== 'enabled') return reply('inactive', 503);
     if (!order) {
-      const identity = await db
-        .from('identities')
-        .select('status')
-        .eq('email', email)
-        .maybeSingle();
-      if (
-        identity.error ||
-        (identity.data && !['ACTIVE', 'PENDING_INVITE'].includes(identity.data.status))
-      )
-        throw Error('identity');
+      await findIdentity(db, email);
       const seller = await mercado('/users/me');
       if (String(seller.id) !== collector || seller.site_id !== 'MLB') throw Error('seller');
       const created = await db.from(ledger).insert({ email, cnpj, collector }).select('*').single();
