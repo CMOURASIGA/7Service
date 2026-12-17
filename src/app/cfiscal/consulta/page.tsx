@@ -235,6 +235,7 @@ export default function Fiscal() {
               Regime tributário
               <select
                 aria-label="Regime"
+                aria-describedby="regime-ajuda"
                 className={field}
                 value={motor}
                 onChange={(e) => {
@@ -289,6 +290,37 @@ export default function Fiscal() {
                 </button>
               )}
             </div>
+            <div
+              id="regime-ajuda"
+              className="bg-brand-50 text-foreground space-y-2 rounded-xl p-4 leading-relaxed font-normal sm:col-span-2"
+            >
+              <p className="text-brand-700 font-semibold">
+                Como a empresa apura IBS e CBS na data da operação?
+              </p>
+              <ul className="marker:text-brand-600 list-disc space-y-1 pl-5">
+                <li>
+                  Escolha <strong>Simples Nacional</strong> se a empresa apura os dois tributos
+                  dentro do Simples.
+                </li>
+                <li>
+                  Escolha <strong>Regime geral</strong> se a empresa apura esses tributos pelo
+                  regime regular, inclusive no Simples híbrido.
+                </li>
+              </ul>
+              <p>
+                Essa escolha não altera o enquadramento da empresa nem a cobrança por CNPJ. Em caso
+                de dúvida, confirme com sua contabilidade.
+              </p>
+              <a
+                href="https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/setembro/receita-federal-alerta-comeca-hoje-o-prazo-para-opcao-pelo-simples-nacional-e-para-a-escolha-do-modelo-de-recolhimento-do-ibs-e-da-cbs-em-2027"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-brand-600 inline-block underline underline-offset-2"
+              >
+                Orientação da Receita Federal para 2027
+                <span className="sr-only"> (abre em nova aba)</span>
+              </a>
+            </div>
           </section>
           <section className="border-border space-y-4 rounded-2xl border bg-white p-5 shadow-sm sm:p-6">
             <h2 className="text-brand-700 text-lg font-semibold">
@@ -328,6 +360,25 @@ export default function Fiscal() {
               </label>
               {!ready && (
                 <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
+                  {eligible && !available && !login && !pix && (
+                    <div className="w-full space-y-2">
+                      <button
+                        type="button"
+                        disabled
+                        className={button}
+                        aria-describedby="pix-espera"
+                      >
+                        Pix de R$ 15 em espera
+                      </button>
+                      <p role="status" id="pix-espera" className="text-muted font-normal">
+                        {phase === 'failed' || phase === 'slow'
+                          ? 'Use “Tentar novamente” para verificar o motor fiscal. '
+                          : ''}
+                        O botão para exibir o Pix será habilitado automaticamente quando o motor do{' '}
+                        {motor === 'simples' ? 'Simples Nacional' : 'Regime geral'} estiver pronto.
+                      </p>
+                    </div>
+                  )}
                   {canBuy && (
                     <button type="button" onClick={() => run('buy')} className={button}>
                       Exibir Pix de R$ 15
