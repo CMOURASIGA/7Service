@@ -1,0 +1,36 @@
+name: CFiscal operational Access auth local-only gate
+on:
+  push:
+    branches:
+      - feat/cfiscal-consulta-avulsa-isolada-20261211
+    paths:
+      - src/lib/auth/cfiscal-operational-provider.ts
+      - src/lib/auth/cfiscal-operational-provider.test.ts
+      - docs/cfiscal/ACCESS_OPERACIONAL_LOCAL.md
+      - .github/workflows/cfiscal-access-operational-gate.yml
+permissions:
+  contents: read
+jobs:
+  operational-provider-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Test original Access SSR adapter contract (no operational login)
+        run: npx vitest run src/lib/auth/cfiscal-operational-provider.test.ts
+      - name: Inspect already-cached GoTrue/Auth image, do not download
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker image ls --format '{{.Repository}}:{{.Tag}}' | tee /tmp/cfiscal-cached-images
+          if grep -Eiq '(^|/)(gotrue|auth):' /tmp/cfiscal-cached-images; then
+            echo 'CFISCAL_GOTRUE_LOCAL=image_cached_only_no_auth_started'
+          else
+            echo 'CFISCAL_GOTRUE_LOCAL=not_available'
+            echo 'CFISCAL_OPERATIONAL_LOGIN=NOT_RUN_without_preapproved_local_auth_and_identity_activation'
+          fi

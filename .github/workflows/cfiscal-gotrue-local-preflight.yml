@@ -1,0 +1,48 @@
+name: CFiscal GoTrue local preflight only (no install, no auth login claim)
+on:
+  push:
+    branches:
+      - feat/cfiscal-consulta-avulsa-isolada-20261211
+    paths:
+      - scripts/cfiscal-access-gotrue-local.mjs
+      - scripts/cfiscal-access-gotrue-local.test.mjs
+      - scripts/cfiscal-access-gotrue-local.compose.yml
+      - docs/cfiscal/GOTRUE_LOCAL_PREFLIGHT.md
+      - .github/workflows/cfiscal-gotrue-local-preflight.yml
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test only preflight restrictions, not fake auth flow
+        run: node --test scripts/cfiscal-access-gotrue-local.test.mjs
+      - name: Inspect actual cached local images and activation migrations
+        shell: bash
+        env:
+          CFISCAL_ACCESS_GOTRUE_LAB_ENABLED: 'true'
+        run: |
+          set -euo pipefail
+          set +e
+          node scripts/cfiscal-access-gotrue-local.mjs --preflight > /tmp/gotrue-preflight.log 2>&1
+          status=$?
+          set -e
+          cat /tmp/gotrue-preflight.log
+          if [ "$status" -eq 2 ]; then
+            grep -q '^CFISCAL_ACCESS_GOTRUE_PREFLIGHT=BLOCKED$' /tmp/gotrue-preflight.log
+            grep -q '^CFISCAL_ACCESS_GOTRUE_INVITE=NOT_RUN$' /tmp/gotrue-preflight.log
+            echo 'CFISCAL_GOTRUE_REAL_FLOW=NOT_RUN_missing_preconditions'
+            exit 0
+          fi
+          if [ "$status" -eq 0 ]; then
+            grep -q '^CFISCAL_ACCESS_GOTRUE_PREFLIGHT=PASS$' /tmp/gotrue-preflight.log
+            echo 'CFISCAL_GOTRUE_REAL_FLOW=NOT_RUN_preflight_only'
+            exit 0
+          fi
+          echo 'Unexpected preflight failure status'
+          exit 1
