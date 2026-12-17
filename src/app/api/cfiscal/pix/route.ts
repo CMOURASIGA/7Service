@@ -72,6 +72,32 @@ export async function POST(req: Request) {
         { status: ok ? 200 : 503, headers: { 'Cache-Control': 'no-store' } },
       );
     }
+    // Read-only entitlement lookup. Never call Orders or provision access here.
+    if (input.action === 'area') {
+      const customer = await currentCustomer();
+      if (!customer) return reply('login', 401);
+      if (typeof input.cnpj !== 'string' || !validCnpj(input.cnpj)) return reply('invalid', 400);
+      stage = 'ledger_read';
+      const { data, error } = await database()
+        .from(ledger)
+        .select('identity_id,cnpj,status')
+        .eq('identity_id', customer.id)
+        .eq('cnpj', input.cnpj)
+        .eq('status', 'paid')
+        .maybeSingle();
+      if (error) throw Error('rights');
+      if (
+        !data ||
+        data.identity_id !== customer.id ||
+        data.cnpj !== input.cnpj ||
+        data.status !== 'paid'
+      )
+        return reply('restricted', 403);
+      return Response.json(
+        { status: 'ready', cnpj: data.cnpj },
+        { headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
     const email = String(input.email || '')
       .trim()
       .toLowerCase();

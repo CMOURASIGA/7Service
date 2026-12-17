@@ -328,3 +328,24 @@ it('hides both codes after confirmation, binding mismatch or failed GET', async 
   expect(m.update).not.toHaveBeenCalled();
   expect(m.insert).not.toHaveBeenCalled();
 });
+
+it('requires an active session and the same paid pair for area access', async () => {
+  const area = { action: 'area', check: true, cnpj };
+  m.user.mockResolvedValueOnce(null);
+  expect((await request(area)).status).toBe(401);
+  const paid = { identity_id: pilotId, cnpj, status: 'paid' };
+  for (const data of [
+    null,
+    { ...paid, status: 'pending' },
+    { ...paid, identity_id: 'other' },
+    { ...paid, cnpj: '1'.repeat(14) },
+  ]) {
+    m.read.mockResolvedValueOnce({ data });
+    expect((await request(area)).status).toBe(403);
+  }
+  vi.stubEnv('CFISCAL_PIX_SALES', 'disabled');
+  m.read.mockResolvedValueOnce({ data: paid });
+  expect(await send(area)).toEqual({ status: 'ready', cnpj });
+  for (const spy of [m.create, m.insert, m.update, m.seller, m.remote])
+    expect(spy).not.toHaveBeenCalled();
+});

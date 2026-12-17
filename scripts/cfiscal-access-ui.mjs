@@ -5,6 +5,9 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(6000);
   const origin = 'http://127.0.0.1:3499';
+  let licensed = false;
+  const qr =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASIAAAEiAQMAAABncE31AAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAAPoAAAD6AG1e1JrAAABLklEQVRoge2YSw6DMAxELXGAHImr+0gcAGkqO6aB0paNzaKd2RCStxrLn0SEoiiK+h8htIrMywRo23aUVLUT6p+2CrBM8NX+gJQUOtEsGp3yX1thJaU3OiGWHRErUrjVCdj2dRyVFNKckK0yqXhXuKhfSkqynAgZ5ehF3wapNCeGvp0NkcpzAjEDATLbOGorDxOpVu8Eoij1/3kkC6lqJ9QAP3tWJo8VqVbthPhOXAAsJ5xaXkvTTCrfCUQLfk6iPhK9v/2ClGQ6ceoPLm8Nu7MhUnlOIBQpEl1h8KRQ54T2kGyDkKPn6CmpCifa9uoT46h3hVOEGqlCJxA5MfXs+PwmOpHSZCfk+PRDSuqdEFO/ANhzs98HDqlBqsqvUGRHB86VKUQKiU5QFEVRv64HCuHXAIvDBTMAAAAASUVORK5CYII=';
   let calculations = 0;
   let checks = 0,
     wakes = 0,
@@ -24,15 +27,26 @@ try {
         ? route.fulfill({ status: 503, json: { ready: false, status: 'warming' } })
         : route.fulfill({ json: { ready: true, status: 'ready' } });
     }
+    if (action === 'area')
+      return licensed && req.postDataJSON().cnpj === '0'.repeat(14)
+        ? route.fulfill({ json: { status: 'ready', cnpj: '0'.repeat(14) } })
+        : route.fulfill({ status: 403, json: { status: 'restricted' } });
     if (action === 'buy') buys++;
     const [status, value] = [
       [403, 'inactive'],
       [503, 'unavailable'],
       [200, 'eligible'],
-      [200, 'ready'],
+      [200, 'pending'],
     ][checks++];
-    return route.fulfill({ status, json: { status: value } });
+    return route.fulfill({
+      status,
+      json: { status: value, ...(value === 'pending' ? { qr, pix: 'synthetic' } : {}) },
+    });
   });
+  await page.goto(origin + '/cfiscal/area?paid=true');
+  await page.getByText(/Verifique o acesso ao CNPJ/).waitFor();
+  const calc = page.getByText('Calcular IBS e CBS');
+  assert.equal(await calc.count(), 0);
   await page.goto(origin + '/cfiscal');
   assert.equal(page.url(), origin + '/cfiscal/consulta');
   await page.getByLabel('E-mail').fill('synthetic@example.invalid');
@@ -49,7 +63,37 @@ try {
   await pix.waitFor({ timeout: 12500 });
   assert.equal(wakes, 2);
   await check.click();
-  await page.getByText('Acesso confirmado').waitFor();
+  await page.getByAltText(/QR Code do Pix/).evaluate((img) => img.decode());
+  assert.equal(await page.getByLabel('Pix copia e cola').inputValue(), 'synthetic');
+  assert.equal(await calc.count(), 0);
+  licensed = true;
+  await page.getByText('Pagamento aprovado').waitFor({ timeout: 15000 });
+  assert.equal(await calc.count(), 0);
+  assert.equal(await page.locator('textarea').count(), 0);
+  await page.getByRole('button', { name: 'Acessar CFiscal' }).click();
+  const guide = page.getByText('Ver minha orientação');
+  await guide.waitFor();
+  assert.equal(page.url(), origin + '/cfiscal/area');
+  assert.equal(await calc.count(), 0);
+  for (const simple of [true, false]) {
+    if (!simple) await page.reload();
+    await guide.waitFor();
+    for (const [index, value] of (simple ? ['1', '1', '1', '1'] : ['2', '2', '3', '4']).entries())
+      await page.locator('select').nth(index).selectOption(value);
+    if (simple) await page.getByLabel('Ainda não confirmei').check();
+    await guide.click();
+    await page.getByText('Notas fiscais em 2027').waitFor();
+    await page.getByText('O que preparar para 2028').waitFor();
+    await page.getByText(simple ? /comprovante da opção/ : /confirmação do regime/).waitFor();
+    await page.getByText(simple ? /utilize o Emissor Nacional/ : /NF-e ou NFC-e/).waitFor();
+    assert.equal(await calc.count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.equal(calculations, 0);
+  }
+  await page.getByText('Cálculo detalhado (opcional)').click();
+  await calc.waitFor();
+  assert.equal(await page.getByLabel(/CNPJ liberado/).inputValue(), '0'.repeat(14));
+  await page.getByText('Motor fiscal pronto').waitFor();
   assert.equal(await pix.count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -59,6 +103,10 @@ try {
   await page.getByRole('button', { name: /Calcular sem/ }).click();
   await page.getByText(/CBS .*1,00.*IBS .*2,00/).waitFor();
   assert.equal(calculations, 2);
+  licensed = false;
+  await page.reload();
+  await page.getByText(/Acesso não confirmado/).waitFor();
+  assert.equal(await calc.count(), 0);
   assert.equal(buys, 0);
   console.log({ wakes, checks, buys, syntheticCalculations: calculations });
 } finally {

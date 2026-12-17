@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "candidate/cfiscal-area-566093ad": false,
       "candidate/cfiscal-pix-qr-fdc90f35": false,
       "candidate/cfiscal-seller-0b6057a2": false,
       "candidate/cfiscal-regime-pix-c31702ad": false,
