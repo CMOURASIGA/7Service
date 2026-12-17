@@ -14,6 +14,7 @@ try {
     buys = 0;
   await page.route('**/*', async (route) => {
     const req = route.request();
+    assert(!req.postData()?.includes('PRIVATE_XML_MARKER'));
     if (!req.url().startsWith(origin + '/')) return route.abort();
     if (req.url() === origin + '/api/cfiscal/consulta')
       return ++calculations === 1
@@ -72,11 +73,45 @@ try {
   assert.equal(await page.locator('textarea').count(), 0);
   await page.getByRole('button', { name: 'Acessar CFiscal' }).click();
   const guide = page.getByText('Ver minha orientação');
-  await guide.waitFor();
+  const entry = page.getByText('Analisar operação');
+  await entry.waitFor();
+  await page.locator('[name=date]').fill('2027-04');
+  await page.locator('[name=price]').fill('100');
+  await page.locator('[name=cost]').fill('75');
+  await page.locator('[name=count]').fill('4');
+  await entry.click();
+  await page.getByText(/400,00.*100,00/).waitFor();
+  await page.getByText('Outra operação').click();
+  const xml =
+    '<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe><nNFSe>1</nNFSe><emit><CNPJ>00000000000000</CNPJ><xNome>PRIVATE_XML_MARKER</xNome></emit><IBSCBS><valores><vBC>100.00</vBC></valores><totCIBS><gIBS><gIBSUFTot><vIBSUF>1.00</vIBSUF></gIBSUFTot><gIBSMunTot><vIBSMun>0.20</vIBSMun></gIBSMunTot><vIBSTot>1.30</vIBSTot></gIBS></totCIBS></IBSCBS></infNFSe></NFSe>';
+  const upload = (content) =>
+    page.locator('input[type=file]').setInputFiles({
+      name: 'synthetic.xml',
+      mimeType: 'application/xml',
+      buffer: Buffer.from(content),
+    });
+  await upload(xml.replace('00000000000000', '11111111111111'));
+  await page.getByText('Confira se é uma NFS-e', { exact: false }).waitFor();
+  assert.equal(await page.getByText(/Divergência de/).count(), 0);
+  await upload('<!DOCTYPE NFSe>' + xml);
+  await page.getByText('Confira se é uma NFS-e', { exact: false }).waitFor();
+  await upload(xml);
+  await page.getByText(/Divergência de .*0,10/).waitFor();
+  await page.getByText(/Dados ausentes.*CBS/).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByText('Conferir no motor RTC').click();
+  await calc.waitFor();
+  assert.equal(await page.locator('[name=base]').inputValue(), '100.00');
+  await page.getByText('Voltar à operação').click();
+  await page.getByText(/Divergência de/).waitFor();
+  await page.reload();
+  await entry.waitFor();
+  assert.equal(await page.getByText(/Divergência de/).count(), 0);
   assert.equal(page.url(), origin + '/cfiscal/area');
   assert.equal(await calc.count(), 0);
   for (const simple of [true, false]) {
     if (!simple) await page.reload();
+    await page.getByText(/Orientação por regime/).click();
     await guide.waitFor();
     for (const [index, value] of (simple ? ['1', '1', '1', '1'] : ['2', '2', '3', '4']).entries())
       await page.locator('select').nth(index).selectOption(value);
@@ -90,7 +125,10 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.equal(calculations, 0);
   }
-  await page.getByText('Cálculo detalhado (opcional)').click();
+  await page.reload();
+  await entry.waitFor();
+  await upload(xml);
+  await page.getByText('Conferir no motor RTC').click();
   await calc.waitFor();
   assert.equal(await page.getByLabel(/CNPJ liberado/).inputValue(), '0'.repeat(14));
   await page.getByText('Motor fiscal pronto').waitFor();
@@ -102,6 +140,7 @@ try {
   await page.getByText(/Falha na consulta fiscal/).waitFor();
   await page.getByRole('button', { name: /Calcular sem/ }).click();
   await page.getByText(/CBS .*1,00.*IBS .*2,00/).waitFor();
+  await page.getByText(/CALCULADO.*RTC menos XML.*0,70/).waitFor();
   assert.equal(calculations, 2);
   licensed = false;
   await page.reload();

@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import Guide from './guide';
+import Operation from './operation';
 export default function Area() {
   const [selection, setSelection] = useState<{ company: string; regime: string } | null>(null);
   const [message, setMessage] = useState('Verificando acesso…');
@@ -43,7 +43,7 @@ export default function Area() {
       window.removeEventListener('pageshow', restore);
     };
   }, []);
-  if (selection) return <Guide {...selection} />;
+  if (selection) return <Operation {...selection} />;
   return (
     <main className="mx-auto max-w-xl space-y-4 p-8">
       <h1 className="text-brand-700 text-xl font-bold">CFiscal</h1>

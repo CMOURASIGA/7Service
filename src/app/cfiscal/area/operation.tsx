@@ -1,0 +1,323 @@
+'use client';
+import { useState, useRef } from 'react';
+import { cents, compare, limit, readNote, scenario } from './operation-data';
+import Guide from './guide';
+import Fiscal from '../consulta/fiscal';
+const money = (n: number | null) =>
+  n === null
+    ? 'Não informado'
+    : (n / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const panel = 'rounded-2xl border border-border bg-white p-5 space-y-4 shadow-sm';
+const field = 'block w-full rounded-lg border border-border p-3 mt-1';
+const button = 'rounded-lg bg-brand-600 px-5 py-3 text-white font-semibold';
+type Note = ReturnType<typeof readNote>;
+export default function Operation({ company, regime }: { company: string; regime: string }) {
+  const [view, setView] = useState('entry');
+  const [note, setNote] = useState<Note | null>(null);
+  const [gross, setGross] = useState<number | null>(null);
+  const [cost, setCost] = useState<number | null>(null);
+  const [count, setCount] = useState(1);
+  const [kind, setKind] = useState('Serviço');
+  const [date, setDate] = useState('');
+  const [error, setError] = useState('');
+  const [reading, setReading] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  function go(next: string) {
+    setView(next);
+    window.scrollTo(0, 0);
+  }
+  function clear() {
+    setNote(null);
+    setGross(null);
+    setCost(null);
+    setCount(1);
+    setDate('');
+    setKind('Serviço');
+    setError('');
+    go('entry');
+  }
+  const back = (
+    <button
+      className="bg-brand-50 text-brand-700 w-full p-4 underline"
+      onClick={() => go(gross === null && !note ? 'entry' : 'result')}
+    >
+      Voltar à operação
+    </button>
+  );
+  if (view === 'guide')
+    return (
+      <>
+        {back}
+        <Guide company={company} regime={regime} />
+      </>
+    );
+  if (view === 'rtc')
+    return (
+      <>
+        {back}
+        <Fiscal company={company} regime={regime} source={note ?? undefined} />
+      </>
+    );
+  const delta = note ? compare(note.state, note.city, note.ibs) : null;
+  const projection = gross !== null && cost !== null ? scenario(gross, cost, count) : null;
+  const missing = note
+    ? Object.entries({
+        'valor do serviço': note.gross,
+        competência: date,
+        'base de cálculo': note.base,
+        'IBS estadual': note.state,
+        'IBS municipal': note.city,
+        'IBS total': note.ibs,
+        CBS: note.cbs,
+      })
+        .filter(([, v]) => v === null || v === '')
+        .map(([key]) => key)
+    : [];
+  return (
+    <main className="bg-bg-muted text-foreground min-h-screen">
+      <header className="bg-brand-600 border-brand-500 border-b-4 text-white">
+        <div className="mx-auto flex max-w-3xl justify-between px-5 py-5">
+          <strong>CFiscal</strong>
+          <span>Access · Consult Services</span>
+        </div>
+      </header>
+      <div className="mx-auto max-w-3xl space-y-5 px-4 py-7 leading-relaxed">
+        <p className="text-muted text-sm">CNPJ final {company.slice(-4)} · Reconsulta gratuita</p>
+        {view === 'entry' ? (
+          <>
+            <h1 className="text-brand-700 text-2xl font-bold">
+              Confira uma operação da sua empresa
+            </h1>
+            <section className={panel}>
+              <h2 className="text-xl font-semibold">Já emitiu uma nota de serviço?</h2>
+              <p>
+                Confira se as parcelas do IBS fecham com o total e veja quais dados faltam para
+                revisar a nota.
+              </p>
+              <label className="block font-medium">
+                XML de NFS-e nacional do CNPJ liberado
+                <input
+                  className={field}
+                  type="file"
+                  accept=".xml"
+                  ref={file}
+                  disabled={reading}
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    e.target.value = '';
+                    setReading(true);
+                    setError('');
+                    try {
+                      if (f.size > limit) throw Error();
+                      const n = readNote(await f.text(), company);
+                      setNote(n);
+                      setKind('Serviço');
+                      setGross(n.gross);
+                      setDate(n.date);
+                      go('result');
+                    } catch {
+                      setError(
+                        'Confira se é uma NFS-e nacional válida, de até 5 MiB, emitida pelo CNPJ liberado.',
+                      );
+                    } finally {
+                      setReading(false);
+                    }
+                  }}
+                />
+              </label>
+              <p className="text-muted text-sm">
+                Leitura nesta aba. O arquivo não é enviado nem salvo. A conferência não autentica a
+                assinatura da nota.
+              </p>
+              {error && (
+                <p role="alert" className="text-danger">
+                  {error}
+                </p>
+              )}
+            </section>
+            <form
+              className={panel}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                const v = cents(String(f.get('price'))),
+                  c = cents(String(f.get('cost')));
+                if (!v || c === null) return;
+                setGross(v);
+                setCost(c);
+                setCount(Number(f.get('count')));
+                setKind(String(f.get('type')));
+                setDate(String(f.get('date')));
+                go('result');
+              }}
+            >
+              <h2 className="text-xl font-semibold">Vai emitir ou vender?</h2>
+              <p>
+                Compare preço e custo antes dos tributos. Simule quantas vezes pretende repetir a
+                operação no mês.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label>
+                  Operação
+                  <select className={field} name="type">
+                    <option>Serviço</option>
+                    <option>Produto</option>
+                  </select>
+                </label>
+                <label>
+                  Mês planejado
+                  <input className={field} type="month" name="date" required />
+                </label>
+                {['Preço por operação (R$)', 'Custo por operação (R$)'].map((label, i) => (
+                  <label key={label}>
+                    {label}
+                    <input
+                      name={i ? 'cost' : 'price'}
+                      required
+                      className={field}
+                      type="number"
+                      min={i ? 0 : 0.01}
+                      max="9999999999"
+                      step="0.01"
+                    />
+                  </label>
+                ))}
+                <label>
+                  Operações iguais no mês
+                  <input
+                    className={field}
+                    name="count"
+                    type="number"
+                    min="1"
+                    max="1000"
+                    defaultValue="1"
+                    required
+                  />
+                </label>
+              </div>
+              <button className={button} disabled={reading}>
+                Analisar operação
+              </button>
+            </form>
+          </>
+        ) : (
+          <>
+            <h1 className="text-brand-700 text-2xl font-bold">
+              {kind} · {date || 'Competência ausente'}
+            </h1>
+            <section className={panel}>
+              <p>{note ? 'Valor do serviço no XML' : 'Preço informado'}</p>
+              <strong className="text-brand-700 text-3xl">{money(gross)}</strong>
+              {note && (
+                <>
+                  <h2 className="text-xl font-semibold">
+                    {delta === null
+                      ? 'IBS sem dados para conferência'
+                      : delta === 0
+                        ? 'As parcelas do IBS fecham'
+                        : 'Divergência de ' + money(Math.abs(delta)) + ' no IBS'}
+                  </h2>
+                  <p>
+                    IBS estadual {money(note.state)} · Municipal {money(note.city)} · Total
+                    declarado {money(note.ibs)}
+                  </p>
+                  <p>
+                    CBS declarada {money(note.cbs)} · Base {money(note.base)}
+                  </p>
+                  {delta !== null && delta !== 0 ? (
+                    <p>
+                      O total está {money(Math.abs(delta))} {delta > 0 ? 'acima' : 'abaixo'} da soma
+                      estadual e municipal. Confira ajustes e arredondamento no emissor com a
+                      contadora antes de repetir a nota.
+                    </p>
+                  ) : (
+                    <p>
+                      A soma não comprova o enquadramento nem a alíquota. Confirme a classificação
+                      do serviço antes da próxima emissão.
+                    </p>
+                  )}
+                  {missing.length > 0 && (
+                    <p>
+                      Dados ausentes ou inválidos no XML — {missing.join(', ')}. Peça a versão
+                      completa ao emissor e confirme quais campos se aplicam.
+                    </p>
+                  )}
+                </>
+              )}
+              {projection && gross !== null && (
+                <>
+                  <h2 className="text-xl font-semibold">Quanto sobra antes dos tributos?</h2>
+                  <p>
+                    Preço menos custo de {money(cost)} ={' '}
+                    <strong>{money(projection.balance)}</strong> por operação (
+                    {projection.margin?.toFixed(1)}%).
+                  </p>
+                  <p>
+                    Com {count} operações iguais em {date}, o faturamento projetado é{' '}
+                    {money(projection.volume)} e o saldo antes de tributos e demais despesas é{' '}
+                    {money(projection.periodBalance)}.
+                  </p>
+                  <p>
+                    {projection.balance <= 0
+                      ? 'O preço não deixa saldo para tributos. Reveja o custo ou renegocie antes de emitir.'
+                      : 'Se tributos e demais despesas por operação superarem ' +
+                        money(projection.balance) +
+                        ', o saldo fica negativo. Confirme esses custos antes de fechar o preço.'}
+                  </p>
+                  <p>
+                    {kind === 'Produto'
+                      ? 'Confirme NF-e ou NFC-e e confira quantidade e descontos.'
+                      : 'Confira o município da prestação e o valor contratado na NFS-e.'}{' '}
+                    O preço não determina sozinho a base fiscal.
+                  </p>
+                </>
+              )}
+            </section>
+            <section className={panel}>
+              <h2 className="text-xl font-semibold">Conferência com a calculadora RTC</h2>
+              <p>
+                Motor ainda não consultado. Confirme o regime e as alíquotas aplicáveis à data.{' '}
+                {note
+                  ? 'Os campos disponíveis serão preenchidos para revisão.'
+                  : 'Faltam base fiscal e classificação da operação.'}{' '}
+                Só ao calcular serão enviados os campos do cálculo e o CNPJ ao portal.
+              </p>
+              <button className={button} onClick={() => go('rtc')}>
+                Conferir no motor RTC
+              </button>
+            </section>
+            <section className={panel}>
+              <h2 className="text-xl font-semibold">O que preparar para 2028</h2>
+              <p>
+                {date.startsWith('2027')
+                  ? 'Para o fechamento de 2027, separe esta operação pelo mês e concilie o valor com os recebimentos, inclusive os que entrarem em 2028.'
+                  : 'Separe esta operação no período correto. Uma entrega em 2028 pode se referir ao ano anterior.'}{' '}
+                {note
+                  ? 'Guarde o XML original e os eventos de cancelamento ou substituição.'
+                  : 'Quando emitir, compare a projeção com as notas efetivas.'}{' '}
+                Confirme com a contadora a declaração do CNPJ aplicável e o prazo.
+              </p>
+              <button
+                className="text-brand-600 underline print:hidden"
+                onClick={() => window.print()}
+              >
+                Imprimir diagnóstico
+              </button>
+            </section>
+            <button className={button} onClick={clear}>
+              Outra operação
+            </button>
+          </>
+        )}
+        <button
+          className="text-brand-600 block underline"
+          disabled={reading}
+          onClick={() => go('guide')}
+        >
+          Orientação por regime para 2027 e 2028
+        </button>
+      </div>
+    </main>
+  );
+}

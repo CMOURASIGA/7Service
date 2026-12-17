@@ -27,12 +27,22 @@ const field =
   'block w-full rounded-lg border border-border p-3 mt-1 bg-white font-normal text-foreground focus:outline-brand-500';
 
 export default function Fiscal({
+  source,
   company = '',
   regime = 'regular',
 }: {
+  source?: ReturnType<typeof import('../area/operation-data').readNote>;
   company?: string;
   regime?: string;
 }) {
+  const defaults: Record<string, string> = source
+    ? {
+        base: source.base === null ? '' : (source.base / 100).toFixed(2),
+        classification: source.classification,
+        nbs: source.nbs,
+        cst: source.cst,
+      }
+    : {};
   const [email, setEmail] = useState('');
   const [cnpj, setCnpj] = useState(company);
   const [qr, setQr] = useState('');
@@ -170,12 +180,13 @@ export default function Fiscal({
         setLogin(false);
       }
       const calculate = action === 'calculate' && form;
+      const submitted = calculate ? Object.fromEntries(new FormData(calculate)) : null;
       const res = await fetch(calculate ? '/api/cfiscal/consulta' : '/api/cfiscal/pix', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(
           calculate
-            ? { ...Object.fromEntries(new FormData(calculate)), motor, cnpj }
+            ? { ...submitted, motor, cnpj }
             : { email, cnpj, action, motor, check: action !== 'buy' },
         ),
       });
@@ -198,21 +209,40 @@ export default function Fiscal({
       if (calculate) {
         if (!res.ok)
           return setMessage(
-            res.status === 400 || res.status === 422
-              ? 'Revise os dados da operação. O cálculo não foi concluído.'
-              : res.status === 401 || res.status === 403
-                ? 'Verifique novamente seu acesso antes de calcular.'
-                : 'Falha na consulta fiscal. Repita o cálculo sem pagar.',
+            res.status === 422
+              ? 'RTC sem resultado confirmado. Confira os parâmetros e a vigência com a contadora.'
+              : res.status === 400
+                ? 'Revise os dados da operação. O cálculo não foi concluído.'
+                : res.status === 401 || res.status === 403
+                  ? 'Verifique novamente seu acesso antes de calcular.'
+                  : 'Falha na consulta fiscal. Repita o cálculo sem pagar.',
           );
         const result = await res.json();
         const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
         return setMessage(
-          'CNPJ ' +
-            result.cnpj +
+          'RTC · CALCULADO · ' +
+            (motor === 'regular' ? 'Regime geral' : 'Simples Nacional') +
+            ' · Base ' +
+            money.format(Number(String(submitted?.base).replace(',', '.'))) +
             ' • CBS ' +
             money.format(result.cbs) +
             ' • IBS ' +
-            money.format(result.ibs),
+            money.format(result.ibs) +
+            (source
+              ? ' · Diferença RTC menos XML para os parâmetros informados — ' +
+                (['cbs', 'ibs'] as const)
+                  .map((k) => {
+                    const original = source[k];
+                    return (
+                      k.toUpperCase() +
+                      ' ' +
+                      (original === null
+                        ? 'ausente na nota'
+                        : money.format((Math.round(Number(result[k]) * 100) - original) / 100))
+                    );
+                  })
+                  .join(' · ')
+              : ''),
         );
       }
       const data = await res.json();
@@ -530,6 +560,7 @@ export default function Fiscal({
           )}
           {company && (
             <form
+              onChange={() => setMessage('')}
               onSubmit={submit('calculate')}
               className="border-border grid gap-4 rounded-2xl border bg-white p-5 shadow-sm sm:grid-cols-2 sm:p-6"
             >
@@ -537,6 +568,13 @@ export default function Fiscal({
                 Calcular IBS e CBS
               </h2>
 
+              {source && (
+                <p className="sm:col-span-2">
+                  Confira os dados extraídos da nota. Competência {source.date || 'ausente'}.
+                  Confirme a data do fato gerador, o regime e os campos em branco com a contadora. O
+                  resultado vale apenas para os parâmetros enviados.
+                </p>
+              )}
               {Object.entries({
                 base: 'Base de cálculo (R$)',
                 classification: 'Classificação tributária',
@@ -548,6 +586,7 @@ export default function Fiscal({
                   <input
                     required
                     name={name}
+                    defaultValue={defaults[name]}
                     className={field}
                     type={name === 'date' ? 'date' : 'text'}
                   />
