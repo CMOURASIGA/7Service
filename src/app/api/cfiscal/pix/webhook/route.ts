@@ -24,12 +24,14 @@ export async function POST(req: Request) {
     const db = database();
     const { data: order, error } = await db
       .from(ledger)
-      .select('id,email,status,payment,collector')
+      .select('id,identity_id,cnpj,status,payment,collector')
       .eq('payment', payment)
       .eq('collector', config.collector)
       .single();
     if (error || !order) throw Error('binding pending');
     if (
+      !order.identity_id ||
+      !order.cnpj ||
       order.payment !== payment ||
       order.collector !== config.collector ||
       event.data.external_reference !== order.id
@@ -51,7 +53,7 @@ export async function POST(req: Request) {
       event.action === 'order.processed' &&
       event.data.status === 'processed'
     ) {
-      await deliver(order.id, order.email, payment);
+      await deliver(order.id, order.identity_id, order.cnpj, payment);
     } else if (
       state === 'pending' &&
       event.action === 'order.processed' &&

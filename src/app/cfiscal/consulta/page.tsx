@@ -32,12 +32,12 @@ export default function Fiscal() {
   const [motor, setMotor] = useState('regular');
   const [login, setLogin] = useState(false);
 
-  const [paid, setPaid] = useState(false);
+  const [eligible, setEligible] = useState(false);
   const [attempt, retry] = useState(0);
   const [engine, setEngine] = useState({ motor: '', attempt: -1, sales: false, failed: false });
   const checked = engine.motor === motor && engine.attempt === attempt;
   const available = checked && !engine.failed;
-  const canBuy = available && engine.sales && !paid && !ready && !login && !pix;
+  const canBuy = available && engine.sales && eligible && !ready && !login && !pix;
   useEffect(() => {
     const controller = new AbortController();
     async function wake() {
@@ -65,7 +65,7 @@ export default function Fiscal() {
   }, [motor, attempt]);
 
   function reset() {
-    setPaid(false);
+    setEligible(false);
     setReady(false);
     setPix('');
     setMessage('');
@@ -84,6 +84,7 @@ export default function Fiscal() {
         form.reset();
         if (error) return setMessage('Confira o e-mail e a senha do Access.');
         setLogin(false);
+        retry((n) => n + 1);
       }
       const calculate = action === 'calculate' && form;
       const res = await fetch(calculate ? '/api/cfiscal/consulta' : '/api/cfiscal/pix', {
@@ -128,19 +129,21 @@ export default function Fiscal() {
         );
       }
       const data = await res.json();
+      setEligible(['eligible', 'pending'].includes(data.status));
       if (data.status === 'ready') {
         reset();
         setReady(true);
         return;
       }
       if (data.status === 'login') {
-        setPaid(true);
+        setEligible(false);
         setPix('');
         setLogin(true);
-        return setMessage(
-          'Pagamento confirmado. Se for seu primeiro acesso, abra o convite por e-mail e crie a senha antes de entrar.',
-        );
+        return setMessage('Entre com sua conta Access para verificar o CNPJ.');
       }
+      if (data.status === 'eligible') return setMessage('CNPJ autorizado para compra pelo piloto.');
+      if (data.status === 'inactive')
+        return setMessage('Nova compra indisponível para esta conta ou CNPJ.');
       if (data.pix) setPix(data.pix);
       setMessage(
         data.status === 'pending'
@@ -196,7 +199,7 @@ export default function Fiscal() {
           </div>
         )}
         {available && !engine.sales && !ready && (
-          <p>Novas compras temporariamente indisponíveis.</p>
+          <p>Entre no Access para verificar o acesso. Novas compras restritas ao piloto.</p>
         )}
         <form onSubmit={submit(canBuy ? 'buy' : 'check')} className="space-y-4">
           <label className="block">
@@ -227,7 +230,7 @@ export default function Fiscal() {
           </label>
           {!ready && (
             <div className="flex flex-wrap gap-4">
-              {canBuy && <button className={button}>Gerar Pix de R$ 15</button>}
+              {canBuy && <button className={button}>Exibir Pix de R$ 15</button>}
               <button type="button" onClick={() => run('check')}>
                 Verificar acesso
               </button>

@@ -30,6 +30,8 @@ const id = 'ORD01HRYFWNYRE1MR1E60MW3X0T2P';
 const ref = '12345678-1234-4123-8123-123456789012';
 const row = {
   id: ref,
+  identity_id: 'synthetic-user',
+  cnpj: '0'.repeat(14),
   email: 'payer@example.invalid',
   status: 'pending',
   payment: id,
@@ -126,7 +128,12 @@ describe('Orders Pix', () => {
     expect(mock.remote).toHaveBeenCalledWith('/v1/orders/' + id);
     mock.read.mockResolvedValue({ data: { ...row, status: 'paid' } });
     await notify();
-    expect(mock.deliver).toHaveBeenCalledExactlyOnceWith(ref, row.email, id);
+    expect(mock.deliver).toHaveBeenCalledExactlyOnceWith(ref, row.identity_id, row.cnpj, id);
+  });
+  it('rejects an unbound order', async () => {
+    mock.read.mockResolvedValue({ data: { ...row, identity_id: null } });
+    expect((await notify()).status).toBe(409);
+    expect(mock.deliver).not.toHaveBeenCalled();
   });
   it('invalid signature', async () => {
     expect((await notify({}, 'wrong')).status).toBe(401);

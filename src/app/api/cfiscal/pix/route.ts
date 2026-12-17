@@ -1,17 +1,18 @@
 import { createOrder, readOrder, copyCode } from '@/lib/cfiscal/pix-orders';
 import { rtcReady } from '@/lib/cfiscal/rtc-ready';
-import {
-  findIdentity,
-  currentCustomer,
-  database,
-  ledger,
-  mercado,
-  settings,
-  validCnpj,
-} from '@/lib/cfiscal/pix';
+import { currentCustomer, database, ledger, mercado, settings, validCnpj } from '@/lib/cfiscal/pix';
 
 const reply = (status: string, code = 200, pix?: string) =>
   Response.json({ status, pix }, { status: code, headers: { 'Cache-Control': 'no-store' } });
+
+function pilot(id?: string) {
+  return (
+    process.env.CFISCAL_PIX_SALES === 'pilot' &&
+    !!id &&
+    id === process.env.CFISCAL_PILOT_IDENTITY_ID &&
+    validCnpj(process.env.CFISCAL_PILOT_CNPJ ?? '')
+  );
+}
 
 export async function POST(req: Request) {
   try {
@@ -27,10 +28,10 @@ export async function POST(req: Request) {
     if (input.action === 'wake') {
       const ok = await rtcReady(input.motor);
       let sales = false;
-      if (ok && process.env.CFISCAL_PIX_SALES === 'enabled') {
+      if (ok && process.env.CFISCAL_PIX_SALES === 'pilot') {
         try {
           settings();
-          sales = true;
+          sales = pilot((await currentCustomer())?.id);
         } catch {
           sales = false;
         }
@@ -53,41 +54,39 @@ export async function POST(req: Request) {
       return reply('invalid', 400);
     const db = database();
     const customer = await currentCustomer();
-    if (customer) {
-      if (customer.email.toLowerCase() !== email) return reply('account', 403);
-      const right = await db
-        .from(ledger)
-        .select('id')
-        .eq('identity_id', customer.id)
-        .eq('cnpj', cnpj)
-        .eq('status', 'paid')
-        .maybeSingle();
-      if (right.error) throw Error('rights');
-      if (right.data) return reply('ready');
-    }
+    if (!customer) return reply('login', 401);
+    if (customer.email.toLowerCase() !== email) return reply('account', 403);
     const existing = await db
       .from(ledger)
       .select('*')
-      .eq('email', email)
+      .eq('identity_id', customer.id)
       .eq('cnpj', cnpj)
       .neq('status', 'void')
       .maybeSingle();
     if (existing.error) throw Error('lookup');
     let order = existing.data;
-    if (order?.status === 'paid') return reply('login');
-    if (input.action !== 'buy' || input.check !== false) return reply('pending');
-    if (process.env.CFISCAL_PIX_SALES !== 'enabled') return reply('inactive', 503);
+    if (order?.status === 'paid') return reply('ready');
+    if (!pilot(customer.id) || cnpj !== process.env.CFISCAL_PILOT_CNPJ)
+      return reply('inactive', 403);
+    if (order && (order.identity_id !== customer.id || order.email !== email))
+      return reply('account', 403);
+    if (input.action !== 'buy' || input.check !== false)
+      return reply(order?.payment ? 'pending' : 'eligible');
     if (!(await rtcReady(input.motor))) return reply('warming', 503);
     const { collector } = settings();
     if (!order) {
-      await findIdentity(db, email);
       const seller = await mercado('/users/me');
       if (String(seller.id) !== collector || seller.site_id !== 'MLB') throw Error('seller');
-      const created = await db.from(ledger).insert({ email, cnpj, collector }).select('*').single();
+      const created = await db
+        .from(ledger)
+        .insert({ email, cnpj, collector, identity_id: customer.id })
+        .select('*')
+        .single();
       if (created.error) throw Error('reserve');
       order = created.data;
     }
-    if (order.collector !== collector) throw Error('collector');
+    if (order.identity_id !== customer.id || order.collector !== collector)
+      throw Error('collector');
     const remoteId = order.payment ?? (await createOrder(order.id, email));
     if (!order.payment) {
       const bound = await db
