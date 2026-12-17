@@ -5,16 +5,9 @@ import { currentCustomer, database, ledger, mercado, settings, validCnpj } from 
 const reply = (status: string, code = 200, pix?: string) =>
   Response.json({ status, pix }, { status: code, headers: { 'Cache-Control': 'no-store' } });
 
-function pilot(id?: string) {
-  return (
-    process.env.CFISCAL_PIX_SALES === 'pilot' &&
-    !!id &&
-    id === process.env.CFISCAL_PILOT_IDENTITY_ID &&
-    validCnpj(process.env.CFISCAL_PILOT_CNPJ ?? '')
-  );
-}
-
 export async function POST(req: Request) {
+  // Only static stage names may reach logs. Never log request, errors or env values.
+  let stage = 'request';
   try {
     const origin = process.env.CFISCAL_ORIGIN;
     if (
@@ -26,18 +19,10 @@ export async function POST(req: Request) {
       return reply('invalid', 403);
     const input = await req.json();
     if (input.action === 'wake') {
+      stage = 'rtc';
       const ok = await rtcReady(input.motor);
-      let sales = false;
-      if (ok && process.env.CFISCAL_PIX_SALES === 'pilot') {
-        try {
-          settings();
-          sales = pilot((await currentCustomer())?.id);
-        } catch {
-          sales = false;
-        }
-      }
       return Response.json(
-        { ready: ok, sales },
+        { ready: ok, status: ok ? 'ready' : 'warming' },
         { status: ok ? 200 : 503, headers: { 'Cache-Control': 'no-store' } },
       );
     }
@@ -52,10 +37,12 @@ export async function POST(req: Request) {
       !validCnpj(cnpj)
     )
       return reply('invalid', 400);
-    const db = database();
+    stage = 'identity';
     const customer = await currentCustomer();
     if (!customer) return reply('login', 401);
     if (customer.email.toLowerCase() !== email) return reply('account', 403);
+    stage = 'ledger_read';
+    const db = database();
     const existing = await db
       .from(ledger)
       .select('*')
@@ -66,14 +53,35 @@ export async function POST(req: Request) {
     if (existing.error) throw Error('lookup');
     let order = existing.data;
     if (order?.status === 'paid') return reply('ready');
-    if (!pilot(customer.id) || cnpj !== process.env.CFISCAL_PILOT_CNPJ)
+    const mode = process.env.CFISCAL_PIX_SALES;
+    if (mode === 'disabled' || mode === 'enabled') {
+      console.warn('cfiscal.pix.sales_closed');
+      return reply('closed', 403);
+    }
+    stage = mode ? 'mode_invalid' : 'mode_missing';
+    if (mode !== 'pilot') throw Error();
+    const identity = process.env.CFISCAL_PILOT_IDENTITY_ID;
+    const company = process.env.CFISCAL_PILOT_CNPJ;
+    stage = 'pilot_missing';
+    if (!identity || !company) throw Error();
+    stage = 'pilot_identity_invalid';
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(identity)) throw Error();
+    stage = 'pilot_company_invalid';
+    if (!validCnpj(company)) throw Error();
+    if (customer.id !== identity || cnpj !== company) {
+      console.warn('cfiscal.pix.pilot_mismatch');
       return reply('inactive', 403);
+    }
     if (order && (order.identity_id !== customer.id || order.email !== email))
       return reply('account', 403);
+    stage = 'payment_configuration';
+    const { collector } = settings();
     if (input.action !== 'buy' || input.check !== false)
       return reply(order?.payment ? 'pending' : 'eligible');
+    stage = 'rtc';
     if (!(await rtcReady(input.motor))) return reply('warming', 503);
-    const { collector } = settings();
+
+    stage = 'order';
     if (!order) {
       const seller = await mercado('/users/me');
       if (String(seller.id) !== collector || seller.site_id !== 'MLB') throw Error('seller');
@@ -103,6 +111,7 @@ export async function POST(req: Request) {
     if (!pix) return reply('pending');
     return reply('pending', 200, pix);
   } catch {
-    return reply('inactive', 503);
+    console.warn('cfiscal.pix.' + stage);
+    return reply('unavailable', 503);
   }
 }

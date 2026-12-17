@@ -13,15 +13,19 @@ export async function rtcReady(motor: unknown) {
       origin.includes('cfiscal-preview') ||
       !token
     )
-      return false;
+      throw Error('rtc configuration');
     const response = await fetch(origin + '/ready/' + route, {
       headers: { Authorization: 'Bearer ' + token },
       redirect: 'error',
       cache: 'no-store',
       signal: AbortSignal.timeout(7000),
     });
-    return response.status === 200 && (await response.json())?.ready === true;
-  } catch {
-    return false;
+    if ([502, 503, 504].includes(response.status)) return false;
+    if (response.status !== 200 || (await response.json())?.ready !== true)
+      throw Error('rtc response');
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') return false;
+    throw error;
   }
 }

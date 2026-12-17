@@ -46,9 +46,10 @@ export async function POST(req: Request) {
       !origin?.startsWith('https://') ||
       new URL(origin).origin !== origin ||
       origin.includes('cfiscal-preview') ||
-      !token ||
-      req.headers.get('origin') !== process.env.CFISCAL_ORIGIN
+      !token
     )
+      throw Error('configuration');
+    if (req.headers.get('origin') !== process.env.CFISCAL_ORIGIN)
       return new Response(null, { status: 403 });
     const customer = await currentCustomer();
     if (!customer) return new Response(null, { status: 401 });
@@ -61,8 +62,9 @@ export async function POST(req: Request) {
       .eq('identity_id', customer.id)
       .eq('cnpj', f.cnpj)
       .eq('status', 'paid')
-      .single();
-    if (error || !data) return new Response(null, { status: 403 });
+      .maybeSingle();
+    if (error) throw Error('rights');
+    if (!data) return new Response(null, { status: 403 });
     if (!(await rtcReady(f.motor))) return Response.json({ status: 'warming' }, { status: 503 });
     const id = createHash('sha256')
       .update(JSON.stringify([data.id, f]))
@@ -117,7 +119,7 @@ export async function POST(req: Request) {
       },
       body: JSON.stringify(payload),
     });
-    if (res.status === 503) return Response.json({ status: 'warming' }, { status: 503 });
+    if (res.status === 503) return new Response(null, { status: 503 });
     if (res.status === 422) return new Response(null, { status: 422 });
     if (!res.ok) throw Error('rtc');
     const { objetos } = await res.json();
