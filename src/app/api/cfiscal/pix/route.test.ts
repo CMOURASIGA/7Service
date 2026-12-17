@@ -3,6 +3,9 @@ import { POST } from './route';
 const m = vi.hoisted(() => ({
   user: vi.fn(),
   read: vi.fn(),
+  remote: vi.fn(),
+  provider: vi.fn(),
+  copy: vi.fn(),
   insert: vi.fn(),
   update: vi.fn(),
   create: vi.fn(),
@@ -11,10 +14,11 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/cfiscal/pix', () => ({
   currentCustomer: m.user,
+  mercado: m.provider,
   ledger: 'ledger',
   validCnpj: (v: string) => /^\d{14}$/.test(v),
 
-  settings: () => ({ collector: '42', token: 'synthetic' }),
+  settings: () => ({ collector: '42', token: 'synthetic', applicationId: '55' }),
   database: () => ({
     from: () => ({
       select() {
@@ -44,8 +48,8 @@ vi.mock('@/lib/cfiscal/pix', () => ({
 }));
 vi.mock('@/lib/cfiscal/pix-orders', () => ({
   createOrder: m.create,
-  readOrder: vi.fn(),
-  copyCode: () => 'synthetic',
+  readOrder: m.remote,
+  copyCode: m.copy,
 }));
 vi.mock('@/lib/cfiscal/rtc-ready', () => ({ rtcReady: m.ready }));
 const pilotId = '00000000-0000-4000-8000-000000000001';
@@ -77,6 +81,8 @@ beforeEach(() => {
   m.user.mockResolvedValue({ id: pilotId, email });
   m.read.mockResolvedValue({ data: null });
   m.ready.mockResolvedValue(true);
+  m.copy.mockReturnValue('synthetic');
+  m.remote.mockResolvedValue({ transactions: {} });
   vi.stubGlobal('fetch', m.seller);
   m.seller.mockImplementation(() => Response.json({ id: 42, site_id: 'MLB' }));
   m.create.mockResolvedValue('synthetic');
@@ -111,7 +117,7 @@ it('requires readiness and explicit purchase before binding', async () => {
   expect(m.create).toHaveBeenCalledExactlyOnceWith('local', email);
 });
 it('resumes only the same pending order', async () => {
-  const row = { status: 'pending', email, collector: '42', payment: 'synthetic' };
+  const row = { status: 'pending', cnpj, email, collector: '42', payment: 'synthetic' };
   m.read
     .mockResolvedValueOnce({ data: row })
     .mockResolvedValueOnce({ data: { ...row, identity_id: pilotId } });
@@ -224,4 +230,101 @@ it('never declares no charge for a previously reserved order', async () => {
   m.seller.mockRejectedValue(Error('private'));
   expect(await send({ action: 'check' })).toEqual({ status: 'unavailable' });
   expect(m.create).not.toHaveBeenCalled();
+});
+
+const image =
+  'iVBORw0KGgoAAAANSUhEUgAAASIAAAEiAQMAAABncE31AAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAAPoAAAD6AG1e1JrAAABLklEQVRoge2YSw6DMAxELXGAHImr+0gcAGkqO6aB0paNzaKd2RCStxrLn0SEoiiK+h8htIrMywRo23aUVLUT6p+2CrBM8NX+gJQUOtEsGp3yX1thJaU3OiGWHRErUrjVCdj2dRyVFNKckK0yqXhXuKhfSkqynAgZ5ehF3wapNCeGvp0NkcpzAjEDATLbOGorDxOpVu8Eoij1/3kkC6lqJ9QAP3tWJo8VqVbthPhOXAAsJ5xaXkvTTCrfCUQLfk6iPhK9v/2ClGQ6ceoPLm8Nu7MhUnlOIBQpEl1h8KRQ54T2kGyDkKPn6CmpCifa9uoT46h3hVOEGqlCJxA5MfXs+PwmOpHSZCfk+PRDSuqdEFO/ANhzs98HDqlBqsqvUGRHB86VKUQKiU5QFEVRv64HCuHXAIvDBTMAAAAASUVORK5CYII=';
+it.each([
+  image,
+  undefined,
+  null,
+  'https://example.invalid',
+  'data:image/png;base64,' + image,
+  Buffer.from('<svg onload="alert(1)"/>').toString('base64'),
+  image + '!!!!',
+  'A'.repeat(350000),
+  image.slice(0, -8),
+])('reopens only the bound order with optional raster #%#', async (raw) => {
+  const actual = await vi.importActual<typeof import('@/lib/cfiscal/pix-orders')>(
+    '@/lib/cfiscal/pix-orders',
+  );
+  m.remote.mockImplementation(actual.readOrder);
+  m.copy.mockImplementation(actual.copyCode);
+  const row = {
+    status: 'pending',
+    cnpj,
+    email,
+    identity_id: pilotId,
+    id: '00000000-0000-4000-8000-000000000002',
+    collector: '42',
+    payment: 'ORD0000000000001',
+  };
+  m.read.mockResolvedValue({ data: row });
+  const waiting = { status: 'action_required', status_detail: 'waiting_transfer' };
+  m.provider.mockResolvedValue({
+    ...waiting,
+    id: row.payment,
+    external_reference: row.id,
+    user_id: 42,
+    integration_data: { application_id: 55 },
+    country_code: 'BRA',
+    currency_id: 'BRL',
+    live_mode: true,
+    type: 'online',
+    processing_mode: 'automatic',
+    total_amount: '15.00',
+    transactions: {
+      payments: [
+        {
+          ...waiting,
+          id: 'PAY1',
+          amount: '15.00',
+          payment_method: {
+            id: 'pix',
+            type: 'bank_transfer',
+            qr_code: 'synthetic',
+            qr_code_base64: raw,
+          },
+        },
+      ],
+    },
+  });
+  const result = await send({ action: 'check', check: true });
+  expect(result).toEqual({
+    status: 'pending',
+    pix: 'synthetic',
+    ...(raw === image ? { qr: 'data:image/png;base64,' + image } : {}),
+  });
+  expect(m.provider).toHaveBeenCalledExactlyOnceWith('/v1/orders/' + row.payment);
+  expect(m.create).not.toHaveBeenCalled();
+  expect(m.update).not.toHaveBeenCalled();
+  expect(m.insert).not.toHaveBeenCalled();
+  expect(m.seller).toHaveBeenCalledExactlyOnceWith(
+    'https://api.mercadolibre.com/users/me',
+    expect.objectContaining({ method: 'GET' }),
+  );
+});
+it('hides both codes after confirmation, binding mismatch or failed GET', async () => {
+  const row = {
+    status: 'pending',
+    cnpj,
+    email,
+    identity_id: pilotId,
+    id: 'local',
+    collector: '42',
+    payment: 'existing',
+  };
+  const check = { action: 'check', check: true };
+  m.read
+    .mockResolvedValueOnce({ data: { ...row, status: 'paid' } })
+    .mockResolvedValueOnce({ data: { ...row, cnpj: '1'.repeat(14) } })
+    .mockResolvedValueOnce({ data: row });
+  expect(await send(check)).toEqual({ status: 'ready' });
+  expect(await send(check)).toEqual({ status: 'unavailable' });
+  expect(m.remote).not.toHaveBeenCalled();
+  m.remote.mockRejectedValueOnce(Error('mismatch'));
+  expect(await send(check)).toEqual({ status: 'unavailable' });
+  expect(m.create).not.toHaveBeenCalled();
+  expect(m.update).not.toHaveBeenCalled();
+  expect(m.insert).not.toHaveBeenCalled();
 });

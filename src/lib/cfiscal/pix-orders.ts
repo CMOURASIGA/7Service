@@ -14,6 +14,7 @@ const payment = z.object({
     id: z.literal('pix'),
     type: z.literal('bank_transfer'),
     qr_code: z.string().optional(),
+    qr_code_base64: z.unknown().optional(),
   }),
   refunded_amount: z.string().optional(),
 });

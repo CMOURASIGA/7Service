@@ -1,9 +1,22 @@
+import { pixImage } from '@/lib/cfiscal/pix-image';
 import { createOrder, readOrder, copyCode } from '@/lib/cfiscal/pix-orders';
 import { rtcReady } from '@/lib/cfiscal/rtc-ready';
 import { currentCustomer, database, ledger, settings, validCnpj } from '@/lib/cfiscal/pix';
 
-const reply = (status: string, code = 200, pix?: string) =>
-  Response.json({ status, pix }, { status: code, headers: { 'Cache-Control': 'no-store' } });
+const reply = (status: string, code = 200, pix?: string, qr?: string) =>
+  Response.json({ status, pix, qr }, { status: code, headers: { 'Cache-Control': 'no-store' } });
+
+async function pendingPix(payment: string, reference: string) {
+  const remote = await readOrder(payment, reference);
+  const pix = copyCode(remote);
+  if (!pix) return reply('pending');
+  return reply(
+    'pending',
+    200,
+    pix,
+    pixImage(remote.transactions.payments?.[0]?.payment_method.qr_code_base64),
+  );
+}
 
 // Mercado Pago credentials documentation specifies this host for identity only.
 async function verifySeller(token: string, collector: string) {
@@ -122,7 +135,13 @@ export async function POST(req: Request) {
       console.warn('cfiscal.pix.' + failure);
       return reply(order ? 'unavailable' : 'not_created', 503);
     }
-    if (!buying) return reply(order?.payment ? 'pending' : 'eligible');
+    if (order && (order.status !== 'pending' || order.cnpj !== cnpj)) throw Error('binding');
+    if (!buying) {
+      if (!order?.payment) return reply('eligible');
+      if (input.action !== 'check' || input.check !== true) return reply('pending');
+      stage = 'order_read';
+      return await pendingPix(order.payment, order.id);
+    }
 
     stage = 'order';
     if (!order) {
@@ -148,9 +167,7 @@ export async function POST(req: Request) {
         .single();
       if (bound.error) throw Error('bind');
     }
-    const pix = copyCode(await readOrder(remoteId, order.id));
-    if (!pix) return reply('pending');
-    return reply('pending', 200, pix);
+    return await pendingPix(remoteId, order.id);
   } catch {
     console.warn('cfiscal.pix.' + stage);
     return reply('unavailable', 503);

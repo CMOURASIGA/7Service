@@ -29,6 +29,7 @@ const field =
 export default function Fiscal() {
   const [email, setEmail] = useState('');
   const [cnpj, setCnpj] = useState('');
+  const [qr, setQr] = useState('');
   const [pix, setPix] = useState('');
   const [message, setMessage] = useState('');
   const [ready, setReady] = useState(false);
@@ -96,13 +97,18 @@ export default function Fiscal() {
   function reset() {
     setEligible(false);
     setReady(false);
+    setQr('');
     setPix('');
     setMessage('');
   }
 
   async function run(action: string, form?: HTMLFormElement) {
     if (action === 'buy' && !canBuy) return;
-    if (action !== 'calculate') setEligible(false);
+    if (action !== 'calculate') {
+      setEligible(false);
+      setPix('');
+      setQr('');
+    }
     setBusy(true);
     setMessage('');
     try {
@@ -172,7 +178,7 @@ export default function Fiscal() {
         return setMessage('Falha no serviço. Verifique o acesso novamente antes de pagar.');
       if (data.status === 'closed')
         return setMessage('Novas compras estão suspensas. Reconsultas continuam disponíveis.');
-      setEligible(res.ok && ['eligible', 'pending'].includes(data.status));
+      setEligible(res.ok && data.status === 'eligible');
       if (res.ok && data.status === 'ready') {
         reset();
         setReady(true);
@@ -187,7 +193,15 @@ export default function Fiscal() {
       if (data.status === 'eligible') return setMessage('CNPJ autorizado para compra pelo piloto.');
       if (res.status === 403 && data.status === 'inactive')
         return setMessage('Esta conta ou CNPJ não está habilitado para o piloto.');
-      if (res.ok && data.pix) setPix(data.pix);
+      if (res.ok && data.status === 'pending' && typeof data.pix === 'string' && data.pix) {
+        setPix(data.pix);
+        if (
+          typeof data.qr === 'string' &&
+          data.qr.length <= 349551 &&
+          /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(data.qr)
+        )
+          setQr(data.qr);
+      }
       setMessage(
         data.status === 'pending'
           ? 'Aguardando confirmação do Mercado Pago. Não pague duas vezes.'
@@ -403,6 +417,22 @@ export default function Fiscal() {
                 </div>
               )}
             </form>
+            {pix && qr && (
+              <figure className="text-center">
+                <Image
+                  unoptimized
+                  src={qr}
+                  width={256}
+                  height={256}
+                  className="mx-auto h-auto max-w-full bg-white"
+                  alt="QR Code do Pix de R$ 15"
+                  onError={() => setQr('')}
+                />
+                <figcaption className="text-muted">
+                  Escaneie no aplicativo do banco ou use o código abaixo. Pague apenas uma vez.
+                </figcaption>
+              </figure>
+            )}
             {pix && (
               <label className="block">
                 Pix copia e cola
