@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "candidate/cfiscal-regime-help-c31702ad": false,
       "candidate/cfiscal-access-ui-1bf0ae15": false,
       "candidate/cfiscal-pilot-145611ac": false,
       "release/cfiscal-portal-pix-off-1f4705dc": false,
