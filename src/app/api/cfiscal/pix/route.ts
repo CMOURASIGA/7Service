@@ -1,9 +1,42 @@
 import { createOrder, readOrder, copyCode } from '@/lib/cfiscal/pix-orders';
 import { rtcReady } from '@/lib/cfiscal/rtc-ready';
-import { currentCustomer, database, ledger, mercado, settings, validCnpj } from '@/lib/cfiscal/pix';
+import { currentCustomer, database, ledger, settings, validCnpj } from '@/lib/cfiscal/pix';
 
 const reply = (status: string, code = 200, pix?: string) =>
   Response.json({ status, pix }, { status: code, headers: { 'Cache-Control': 'no-store' } });
+
+// Mercado Pago credentials documentation specifies this host for identity only.
+async function verifySeller(token: string, collector: string) {
+  try {
+    const response = await fetch('https://api.mercadolibre.com/users/me', {
+      method: 'GET',
+      headers: { Authorization: 'Bearer ' + token },
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(7000),
+    });
+    if (response.status === 401 || response.status === 403) return 'seller_auth_denied';
+    if (response.status === 429) return 'seller_rate_limited';
+    if (response.status >= 500 || response.status === 408) return 'seller_provider_unavailable';
+    if (response.status !== 200) return 'seller_response';
+    const user = await response.json().catch(() => null);
+    const id = user?.id;
+    if (
+      !(
+        (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) ||
+        (typeof id === 'string' && /^[1-9][0-9]*$/.test(id))
+      ) ||
+      typeof user?.site_id !== 'string' ||
+      !user.site_id
+    )
+      return 'seller_response';
+    if (String(id) !== collector) return 'seller_mismatch_id';
+    if (user.site_id !== 'MLB') return 'seller_mismatch_site';
+    return null;
+  } catch {
+    return 'seller_provider_unavailable';
+  }
+}
 
 export async function POST(req: Request) {
   // Only static stage names may reach logs. Never log request, errors or env values.
@@ -75,16 +108,24 @@ export async function POST(req: Request) {
     if (order && (order.identity_id !== customer.id || order.email !== email))
       return reply('account', 403);
     stage = 'payment_configuration';
-    const { collector } = settings();
-    if (input.action !== 'buy' || input.check !== false)
-      return reply(order?.payment ? 'pending' : 'eligible');
-    stage = 'rtc';
-    if (!(await rtcReady(input.motor))) return reply('warming', 503);
+    const { collector, token } = settings();
+    const buying = input.action === 'buy' && input.check === false;
+    if (buying) {
+      stage = 'rtc';
+      if (!(await rtcReady(input.motor))) return reply('warming', 503);
+    }
+    const failure =
+      order && order.collector !== collector
+        ? 'seller_mismatch_ledger'
+        : await verifySeller(token, collector);
+    if (failure) {
+      console.warn('cfiscal.pix.' + failure);
+      return reply(order ? 'unavailable' : 'not_created', 503);
+    }
+    if (!buying) return reply(order?.payment ? 'pending' : 'eligible');
 
     stage = 'order';
     if (!order) {
-      const seller = await mercado('/users/me');
-      if (String(seller.id) !== collector || seller.site_id !== 'MLB') throw Error('seller');
       const created = await db
         .from(ledger)
         .insert({ email, cnpj, collector, identity_id: customer.id })

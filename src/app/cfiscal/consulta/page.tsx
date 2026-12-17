@@ -162,6 +162,12 @@ export default function Fiscal() {
         );
       }
       const data = await res.json();
+      if (res.status === 503 && data.status === 'not_created') {
+        setPix('');
+        return setMessage(
+          'Não foi possível validar o pagamento. Nenhuma cobrança foi gerada nesta tentativa. Tente verificar o acesso novamente.',
+        );
+      }
       if (res.status >= 500)
         return setMessage('Falha no serviço. Verifique o acesso novamente antes de pagar.');
       if (data.status === 'closed')

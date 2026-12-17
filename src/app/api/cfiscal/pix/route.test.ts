@@ -4,6 +4,7 @@ const m = vi.hoisted(() => ({
   user: vi.fn(),
   read: vi.fn(),
   insert: vi.fn(),
+  update: vi.fn(),
   create: vi.fn(),
   ready: vi.fn(),
   seller: vi.fn(),
@@ -12,8 +13,8 @@ vi.mock('@/lib/cfiscal/pix', () => ({
   currentCustomer: m.user,
   ledger: 'ledger',
   validCnpj: (v: string) => /^\d{14}$/.test(v),
-  mercado: m.seller,
-  settings: () => ({ collector: '42' }),
+
+  settings: () => ({ collector: '42', token: 'synthetic' }),
   database: () => ({
     from: () => ({
       select() {
@@ -29,6 +30,7 @@ vi.mock('@/lib/cfiscal/pix', () => ({
         return this;
       },
       update() {
+        m.update();
         return this;
       },
       maybeSingle: m.read,
@@ -75,11 +77,13 @@ beforeEach(() => {
   m.user.mockResolvedValue({ id: pilotId, email });
   m.read.mockResolvedValue({ data: null });
   m.ready.mockResolvedValue(true);
-  m.seller.mockResolvedValue({ id: '42', site_id: 'MLB' });
+  vi.stubGlobal('fetch', m.seller);
+  m.seller.mockImplementation(() => Response.json({ id: 42, site_id: 'MLB' }));
   m.create.mockResolvedValue('synthetic');
 });
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 it('blocks self-reported email and another session', async () => {
   m.user.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'other', email });
@@ -164,4 +168,60 @@ it('logs only static failure categories and never relaxes the exact pair', async
   } finally {
     log.mockRestore();
   }
+});
+
+it('preflights with one fixed GET only, then rechecks on purchase', async () => {
+  const check = await send({ action: 'check', check: true });
+  expect(check).toEqual({ status: 'eligible' });
+  expect(m.seller).toHaveBeenCalledExactlyOnceWith('https://api.mercadolibre.com/users/me', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer synthetic' },
+    cache: 'no-store',
+    redirect: 'error',
+    signal: expect.any(AbortSignal),
+  });
+  expect(m.insert).not.toHaveBeenCalled();
+  expect(m.update).not.toHaveBeenCalled();
+  expect(m.create).not.toHaveBeenCalled();
+  m.seller.mockResolvedValueOnce(Response.json({ id: 43, site_id: 'MLB' }));
+  expect(await send()).toEqual({ status: 'not_created' });
+  expect(m.seller).toHaveBeenCalledTimes(2);
+  expect(m.insert).not.toHaveBeenCalled();
+  expect(m.create).not.toHaveBeenCalled();
+});
+it.each([
+  [401, {}, 'seller_auth_denied'],
+  [403, {}, 'seller_auth_denied'],
+  [429, {}, 'seller_rate_limited'],
+  [503, {}, 'seller_provider_unavailable'],
+  [200, { id: 43, site_id: 'MLB' }, 'seller_mismatch_id'],
+  [200, { id: '42', site_id: 'MLA' }, 'seller_mismatch_site'],
+  [200, { id: [42], site_id: 'MLB' }, 'seller_response'],
+  [200, {}, 'seller_response'],
+  [302, {}, 'seller_response'],
+] as const)('fails closed for %s %j', async (status, body, reason) => {
+  const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    m.seller.mockImplementation(() => Response.json(body, { status }));
+    for (const action of ['check', 'buy']) {
+      const response = await request({ action, check: action === 'check' });
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ status: 'not_created' });
+      expect(log).toHaveBeenCalledExactlyOnceWith('cfiscal.pix.' + reason);
+      log.mockClear();
+    }
+    expect(m.insert).not.toHaveBeenCalled();
+    expect(m.update).not.toHaveBeenCalled();
+    expect(m.create).not.toHaveBeenCalled();
+  } finally {
+    log.mockRestore();
+  }
+});
+it('never declares no charge for a previously reserved order', async () => {
+  m.read.mockResolvedValue({
+    data: { email, identity_id: pilotId, collector: '42', payment: 'synthetic' },
+  });
+  m.seller.mockRejectedValue(Error('private'));
+  expect(await send({ action: 'check' })).toEqual({ status: 'unavailable' });
+  expect(m.create).not.toHaveBeenCalled();
 });
