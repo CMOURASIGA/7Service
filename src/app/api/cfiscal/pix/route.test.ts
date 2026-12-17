@@ -2,6 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { POST } from './route';
 const m = vi.hoisted(() => ({
   user: vi.fn(),
+  app: vi.fn(),
   read: vi.fn(),
   insert: vi.fn(),
   update: vi.fn(),
@@ -14,7 +15,7 @@ vi.mock('@/lib/cfiscal/pix', () => ({
   ledger: 'ledger',
   validCnpj: (v: string) => /^\d{14}$/.test(v),
 
-  settings: () => ({ collector: '42', token: 'synthetic' }),
+  settings: () => ({ collector: '42', token: 'synthetic', applicationId: m.app() }),
   database: () => ({
     from: () => ({
       select() {
@@ -74,7 +75,8 @@ beforeEach(() => {
     CFISCAL_PILOT_CNPJ: cnpj,
   }))
     vi.stubEnv(key, value);
-  m.user.mockResolvedValue({ id: pilotId, email });
+  m.app.mockReturnValue('11');
+  m.user.mockResolvedValue({ id: pilotId, email, sessionEmail: email });
   m.read.mockResolvedValue({ data: null });
   m.ready.mockResolvedValue(true);
   vi.stubGlobal('fetch', m.seller);
@@ -224,4 +226,77 @@ it('never declares no charge for a previously reserved order', async () => {
   m.seller.mockRejectedValue(Error('private'));
   expect(await send({ action: 'check' })).toEqual({ status: 'unavailable' });
   expect(m.create).not.toHaveBeenCalled();
+});
+
+it('temporary diagnostic logs only verified ID on explicit check, never on buy or login', async () => {
+  const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    m.app.mockReturnValue('42');
+    m.seller.mockImplementation(() =>
+      Response.json({ id: 73, email, site_id: 'MLB', private: 'secret' }),
+    );
+    for (const fields of [
+      {},
+      { action: 'login', check: true },
+      { action: 'check', check: false },
+    ]) {
+      expect(await send(fields)).toEqual({ status: 'unavailable' });
+    }
+    expect(m.seller).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+    const res = await request({ action: 'check', check: true });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ status: 'unavailable' });
+    expect(log).toHaveBeenCalledExactlyOnceWith('cfiscal.pix.diagnostic_verified_seller', '73');
+    expect(m.seller).toHaveBeenCalledExactlyOnceWith(
+      'https://api.mercadolibre.com/users/me',
+      expect.objectContaining({ method: 'GET', redirect: 'error', cache: 'no-store' }),
+    );
+    expect(m.create).not.toHaveBeenCalled();
+    expect(m.insert).not.toHaveBeenCalled();
+    expect(m.update).not.toHaveBeenCalled();
+  } finally {
+    log.mockRestore();
+  }
+});
+it('withholds ID on failed gates and never allows the application ID as a receiver', async () => {
+  const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const check = { action: 'check', check: true };
+    const seller = { id: 73, email, site_id: 'MLB' };
+    m.seller.mockResolvedValueOnce(Response.json(seller));
+    await send(check);
+    expect(log.mock.calls).toEqual([['cfiscal.pix.seller_mismatch_id']]);
+    log.mockClear();
+    m.app.mockReturnValue('42');
+    for (const change of [
+      { email: email.toUpperCase() },
+      { email: undefined },
+      { site_id: 'MLA' },
+      { id: 42 },
+      { id: '073' },
+      { id: 0 },
+      { id: Number.MAX_SAFE_INTEGER + 1 },
+      { id: '99999999999999999999' },
+    ]) {
+      m.seller.mockResolvedValueOnce(Response.json({ ...seller, ...change }));
+      expect(await send(check)).toEqual({ status: 'unavailable' });
+    }
+    m.seller.mockClear();
+    m.user
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'other', email, sessionEmail: email });
+    await send(check);
+    await send(check);
+    await send({ ...check, cnpj: '1'.repeat(14) });
+    expect(m.seller).not.toHaveBeenCalled();
+    expect(
+      log.mock.calls.every((args) => args.length === 1 && args[0] === 'cfiscal.pix.pilot_mismatch'),
+    ).toBe(true);
+    expect(m.create).not.toHaveBeenCalled();
+    expect(m.insert).not.toHaveBeenCalled();
+    expect(m.update).not.toHaveBeenCalled();
+  } finally {
+    log.mockRestore();
+  }
 });

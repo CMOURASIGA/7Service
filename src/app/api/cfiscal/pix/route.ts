@@ -6,7 +6,7 @@ const reply = (status: string, code = 200, pix?: string) =>
   Response.json({ status, pix }, { status: code, headers: { 'Cache-Control': 'no-store' } });
 
 // Mercado Pago credentials documentation specifies this host for identity only.
-async function verifySeller(token: string, collector: string) {
+async function verifySeller(token: string, collector: string, diagnosticEmail?: string) {
   try {
     const response = await fetch('https://api.mercadolibre.com/users/me', {
       method: 'GET',
@@ -30,6 +30,16 @@ async function verifySeller(token: string, collector: string) {
       !user.site_id
     )
       return 'seller_response';
+    if (
+      diagnosticEmail &&
+      user.email === diagnosticEmail &&
+      user.site_id === 'MLB' &&
+      String(id) !== collector &&
+      String(id).length <= 19 &&
+      BigInt(id) <= BigInt('9223372036854775807')
+    ) {
+      console.warn('cfiscal.pix.diagnostic_verified_seller', String(id));
+    }
     if (String(id) !== collector) return 'seller_mismatch_id';
     if (user.site_id !== 'MLB') return 'seller_mismatch_site';
     return null;
@@ -108,7 +118,14 @@ export async function POST(req: Request) {
     if (order && (order.identity_id !== customer.id || order.email !== email))
       return reply('account', 403);
     stage = 'payment_configuration';
-    const { collector, token } = settings();
+    const { collector, token, applicationId } = settings();
+    // Temporary diagnostic. Never fall through to eligibility or purchase on this configuration.
+    if (collector === applicationId) {
+      if (!order && input.action === 'check' && input.check === true && customer.sessionEmail) {
+        await verifySeller(token, collector, customer.sessionEmail);
+      }
+      return reply('unavailable', 503);
+    }
     const buying = input.action === 'buy' && input.check === false;
     if (buying) {
       stage = 'rtc';

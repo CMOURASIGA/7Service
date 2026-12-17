@@ -73,7 +73,7 @@ export async function currentCustomer() {
     .maybeSingle();
   if (failed || data?.status !== 'ACTIVE' || data.email.toLowerCase() !== user.email.toLowerCase())
     return null;
-  return data;
+  return { ...data, sessionEmail: user.email };
 }
 
 export async function deliver(id: string, identityId: string, cnpj: string, payment: string) {
