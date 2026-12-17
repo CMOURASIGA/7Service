@@ -117,6 +117,8 @@ export async function POST(req: Request) {
       },
       body: JSON.stringify(payload),
     });
+    if (res.status === 503) return Response.json({ status: 'warming' }, { status: 503 });
+    if (res.status === 422) return new Response(null, { status: 422 });
     if (!res.ok) throw Error('rtc');
     const { objetos } = await res.json();
     if (!Array.isArray(objetos) || objetos.length !== 1 || objetos[0]?.estadoItem !== 'CALCULADO')

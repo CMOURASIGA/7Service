@@ -16,6 +16,7 @@ export async function POST(req: Request) {
   try {
     const origin = process.env.CFISCAL_ORIGIN;
     if (
+      process.env.VERCEL_ENV !== 'production' ||
       !origin ||
       req.headers.get('origin') !== origin ||
       !req.headers.get('content-type')?.startsWith('application/json')
@@ -24,12 +25,20 @@ export async function POST(req: Request) {
     const input = await req.json();
     if (input.action === 'wake') {
       const ok = await rtcReady(input.motor);
+      let sales = false;
+      if (ok && process.env.CFISCAL_PIX_SALES === 'enabled') {
+        try {
+          settings();
+          sales = true;
+        } catch {
+          sales = false;
+        }
+      }
       return Response.json(
-        { ready: ok, sales: ok && process.env.CFISCAL_PIX_SALES === 'enabled' },
+        { ready: ok, sales },
         { status: ok ? 200 : 503, headers: { 'Cache-Control': 'no-store' } },
       );
     }
-    const { collector } = settings();
     const email = String(input.email || '')
       .trim()
       .toLowerCase();
@@ -68,6 +77,7 @@ export async function POST(req: Request) {
     if (input.action !== 'buy' || input.check !== false) return reply('pending');
     if (process.env.CFISCAL_PIX_SALES !== 'enabled') return reply('inactive', 503);
     if (!(await rtcReady(input.motor))) return reply('warming', 503);
+    const { collector } = settings();
     if (!order) {
       await findIdentity(db, email);
       const seller = await mercado('/users/me');

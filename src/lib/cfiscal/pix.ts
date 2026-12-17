@@ -20,11 +20,7 @@ export function settings() {
     !collector ||
     !/^[1-9]\d+$/.test(collector) ||
     !secret ||
-    !token ||
-    !e.CFISCAL_RTC_TOKEN ||
-    !e.CFISCAL_RTC_ORIGIN?.startsWith('https://') ||
-    new URL(e.CFISCAL_RTC_ORIGIN).origin !== e.CFISCAL_RTC_ORIGIN ||
-    new URL(e.CFISCAL_RTC_ORIGIN).hostname.includes('cfiscal-preview')
+    !token
   )
     throw Error('inactive');
   return { origin, collector, secret, token };
