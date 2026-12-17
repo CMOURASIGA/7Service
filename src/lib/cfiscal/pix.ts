@@ -81,7 +81,10 @@ export async function findIdentity(db: SupabaseClient, email: string) {
   const { data, error } = await db
     .from('identities')
     .select('id,status,auth_user_id,email')
-    .ilike('email', email.replace(/[\\%_*]/g, '\\export async function deliver'))
+    .ilike(
+      'email',
+      email.replace(/[\\%_*]/g, (char) => '\\' + char),
+    )
     .maybeSingle();
   if (
     error ||
