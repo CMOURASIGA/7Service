@@ -267,14 +267,27 @@ export async function runIsolatedFixture(env, args) {
     const browser = await chromium.launch();
     try {
       if (recoveryOnly) {
-        const names = JSON.parse(execFileSync('docker',['network','inspect',args[2]+'_isolated'],{encoding:'utf8'}));
-        if (names.length!==1 || !names[0].Internal || Object.keys(names[0].Containers).length!==6) throw Error('fixture_network_invalid');
+        const names = JSON.parse(
+          execFileSync('docker', ['network', 'inspect', args[2] + '_isolated'], {
+            encoding: 'utf8',
+          }),
+        );
+        if (
+          names.length !== 1 ||
+          !names[0].Internal ||
+          Object.keys(names[0].Containers).length !== 6
+        )
+          throw Error('fixture_network_invalid');
         for (const id of Object.keys(names[0].Containers)) {
-          const [c]=JSON.parse(execFileSync('docker',['inspect',id],{encoding:'utf8'}));
-          if(Object.keys(c.NetworkSettings.Networks).length!==1 || Object.keys(c.HostConfig.PortBindings||{}).length) throw Error('fixture_network_invalid');
+          const [c] = JSON.parse(execFileSync('docker', ['inspect', id], { encoding: 'utf8' }));
+          if (
+            Object.keys(c.NetworkSettings.Networks).length !== 1 ||
+            Object.keys(c.HostConfig.PortBindings || {}).length
+          )
+            throw Error('fixture_network_invalid');
         }
-        const {prove}=await import('./first-invite-recovery.mjs');
-        await prove({access,service,browser,readLocalMail});
+        const { prove } = await import('./first-invite-recovery.mjs');
+        await prove({ access, service, browser, readLocalMail });
         return;
       }
       await inviteCustomers(browser, commercial, owners, operator, readLocalMail, async (email) => {

@@ -172,9 +172,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         const code = error?.code;
         if (typeof code === 'string' && /^[A-Z0-9_]{3,24}$/.test(code))
           console.error('CFISCAL_LAB_ERROR_CODE=' + code);
-        if (!process.argv.includes('--reconcile-first-invite') && (
-          reason === 'container_or_fixture_execution_failed' ||
-          reason.includes('readiness_timeout'))
+        if (
+          !process.argv.includes('--reconcile-first-invite') &&
+          (reason === 'container_or_fixture_execution_failed' ||
+            reason.includes('readiness_timeout'))
         ) {
           try {
             const logs = execFileSync('docker', [...args, 'logs', '--no-color', '--tail', '30'], {

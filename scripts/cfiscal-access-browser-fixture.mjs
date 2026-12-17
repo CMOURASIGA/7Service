@@ -373,8 +373,12 @@ export async function inviteCustomers(
         join cfiscal_avulsa_lab.credits c on c.credit_id=r.credit_id and c.order_id=o.id
         where r.customer_id=$1 and r.cnpj=$2 and o.email=$3 and o.state='paid'
         and o.amount_cents=1500 and c.source=$4`,
-        [owner.customerId, owner.cnpj, owner.email,
-          process.env.CFISCAL_PIX_EVENTS_LAB === 'true' ? 'psp_sandbox' : 'bank_statement_sandbox'],
+        [
+          owner.customerId,
+          owner.cnpj,
+          owner.email,
+          process.env.CFISCAL_PIX_EVENTS_LAB === 'true' ? 'psp_sandbox' : 'bank_statement_sandbox',
+        ],
       );
       assert.deepEqual(paid.rows, [{ order_id: owner.id }]);
       console.log('CFISCAL_LAB_PHASE=issue_invite_from_access');

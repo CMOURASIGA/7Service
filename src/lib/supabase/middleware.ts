@@ -49,10 +49,17 @@ export async function updateSession(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
   if (process.env.VERCEL_ENV === 'production' && process.env.CFISCAL_ORIGIN) {
-    if (request.method === 'GET' && path === '/cfiscal' && process.env.CFISCAL_PIX_SALES === 'enabled')
+    if (
+      request.method === 'GET' &&
+      path === '/cfiscal' &&
+      process.env.CFISCAL_PIX_SALES === 'enabled'
+    )
       return NextResponse.redirect(new URL('/cfiscal/consulta', request.url));
-    if ((request.method === 'GET' && path === '/cfiscal/consulta') ||
-        (request.method === 'POST' && (path === '/api/cfiscal/pix' || path === '/api/cfiscal/pix/webhook')))
+    if (
+      (request.method === 'GET' && path === '/cfiscal/consulta') ||
+      (request.method === 'POST' &&
+        (path === '/api/cfiscal/pix' || path === '/api/cfiscal/pix/webhook'))
+    )
       return response;
   }
 

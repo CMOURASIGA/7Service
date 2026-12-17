@@ -15,7 +15,9 @@ const portalUrl = 'http://127.0.0.1:3000';
 const authUrl = 'http://127.0.0.1:54321';
 const path = '/cfiscal/consulta-avulsa';
 const project = 'cfiscal-develop-' + randomBytes(5).toString('hex');
-const compose = fileURLToPath(new URL('./cfiscal-access-gotrue-local.compose.yml', import.meta.url));
+const compose = fileURLToPath(
+  new URL('./cfiscal-access-gotrue-local.compose.yml', import.meta.url),
+);
 const args = ['compose', '-p', project, '-f', compose];
 const env = {
   PATH: process.env.PATH,
@@ -26,7 +28,10 @@ const env = {
 };
 const relays = { listeners: [], closeAll() {} };
 const token = (role) => issueLabToken(env.CFISCAL_LAB_JWT_SECRET, role);
-let phase = 'verify_checkout', portal, browser, setup = false;
+let phase = 'verify_checkout',
+  portal,
+  browser,
+  setup = false;
 const docker = (...extra) =>
   execFileSync('docker', [...args, ...extra], { env, timeout: 160000, stdio: 'pipe' });
 
@@ -92,26 +97,38 @@ try {
   const other = await syntheticUser();
 
   phase = 'boot_develop_portal';
-  portal = spawn(process.execPath, [
-    'node_modules/next/dist/bin/next', 'dev', '--webpack', '--hostname', '127.0.0.1', '--port', '3000',
-  ], {
-    cwd: subject, detached: true, stdio: 'ignore',
-    env: {
-      PATH: env.PATH,
-      HOME: env.HOME,
-      NODE_ENV: 'development',
-      APP_ENV: 'development',
-      NEXT_PUBLIC_APP_ENV: 'development',
-      NEXT_TELEMETRY_DISABLED: '1',
-      NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fileURLToPath(
-        new URL('./cfiscal-access-local-fonts.cjs', import.meta.url),
-      ),
-      NEXT_PUBLIC_SUPABASE_URL: authUrl,
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: token('anon'),
-      CFISCAL_AVULSA_LOCAL: '1',
-      CFISCAL_PILOT_SUBJECT: allowed.id,
+  portal = spawn(
+    process.execPath,
+    [
+      'node_modules/next/dist/bin/next',
+      'dev',
+      '--webpack',
+      '--hostname',
+      '127.0.0.1',
+      '--port',
+      '3000',
+    ],
+    {
+      cwd: subject,
+      detached: true,
+      stdio: 'ignore',
+      env: {
+        PATH: env.PATH,
+        HOME: env.HOME,
+        NODE_ENV: 'development',
+        APP_ENV: 'development',
+        NEXT_PUBLIC_APP_ENV: 'development',
+        NEXT_TELEMETRY_DISABLED: '1',
+        NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fileURLToPath(
+          new URL('./cfiscal-access-local-fonts.cjs', import.meta.url),
+        ),
+        NEXT_PUBLIC_SUPABASE_URL: authUrl,
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: token('anon'),
+        CFISCAL_AVULSA_LOCAL: '1',
+        CFISCAL_PILOT_SUBJECT: allowed.id,
+      },
     },
-  });
+  );
   portal.on('error', () => {});
   await awaitHttp(portalUrl + '/entrar', 'develop_next', portal);
 
@@ -137,7 +154,11 @@ try {
   phase = 'consultation_steps';
   await clickAndRead(page, 'Consultar CNPJ', 'CNPJ sem liquidação · R$ 15,00.');
   await clickAndRead(page, 'Criar pedido', 'Pedido fictício de R$ 15,00.');
-  await clickAndRead(page, 'Confirmar liquidação fictícia', 'Liquidação fictícia confirmada. Convite na fila local.');
+  await clickAndRead(
+    page,
+    'Confirmar liquidação fictícia',
+    'Liquidação fictícia confirmada. Convite na fila local.',
+  );
   await clickAndRead(page, 'Confirmar liquidação fictícia', 'Evento já conciliado.');
   await clickAndRead(page, 'Consultar CNPJ', 'Consulta autorizada · R$ 0,00.');
   await clickAndRead(page, 'Consultar CNPJ', 'Consulta autorizada · R$ 0,00.');
@@ -147,12 +168,24 @@ try {
   console.error('CFISCAL_DEVELOP_FAILED_PHASE=' + phase);
   process.exitCode = 1;
 } finally {
-  try { await browser?.close(); } catch { process.exitCode = 1; }
+  try {
+    await browser?.close();
+  } catch {
+    process.exitCode = 1;
+  }
   if (portal?.pid) {
     const stop = once(portal, 'exit').catch(() => {});
-    try { process.kill(-portal.pid, 'SIGTERM'); } catch (e) { if (e.code !== 'ESRCH') process.exitCode = 1; }
+    try {
+      process.kill(-portal.pid, 'SIGTERM');
+    } catch (e) {
+      if (e.code !== 'ESRCH') process.exitCode = 1;
+    }
     await Promise.race([stop, delay(1500)]);
-    try { process.kill(-portal.pid, 'SIGKILL'); } catch (e) { if (e.code !== 'ESRCH') process.exitCode = 1; }
+    try {
+      process.kill(-portal.pid, 'SIGKILL');
+    } catch (e) {
+      if (e.code !== 'ESRCH') process.exitCode = 1;
+    }
   }
   relays.closeAll();
   if (setup) {

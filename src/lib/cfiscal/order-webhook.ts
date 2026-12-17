@@ -15,13 +15,24 @@ export function verifyPixWebhook(url: string, headers: Headers, secret: string) 
   return verifyResource(url, headers, secret, Date.now(), /^[1-9][0-9]{0,19}$/);
 }
 
-function verifyResource(rawUrl: string, headers: Headers, secret: string, nowMs: number, format: RegExp): WebhookCheck {
+function verifyResource(
+  rawUrl: string,
+  headers: Headers,
+  secret: string,
+  nowMs: number,
+  format: RegExp,
+): WebhookCheck {
   if (!secret) return { valid: false, reason: 'webhook_not_configured' };
   const url = new URL(rawUrl);
   const signature = headers.get('x-signature') || '';
   const requestId = headers.get('x-request-id') || '';
   const orderId = url.searchParams.get('data.id') || '';
-  if (url.searchParams.getAll('data.id').length !== 1 || !format.test(orderId) || !requestId || !signature)
+  if (
+    url.searchParams.getAll('data.id').length !== 1 ||
+    !format.test(orderId) ||
+    !requestId ||
+    !signature
+  )
     return { valid: false, reason: 'missing_signature_data' };
 
   const params = Object.fromEntries(
