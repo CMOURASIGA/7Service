@@ -1,3 +1,4 @@
+import { createOrder, readOrder, copyCode } from '@/lib/cfiscal/pix-orders';
 import { rtcReady } from '@/lib/cfiscal/rtc-ready';
 import {
   findIdentity,
@@ -87,32 +88,11 @@ export async function POST(req: Request) {
       order = created.data;
     }
     if (order.collector !== collector) throw Error('collector');
-    const p = order.payment
-      ? await mercado('/v1/payments/' + order.payment)
-      : await mercado('/v1/payments', order.id, {
-          external_reference: order.id,
-          transaction_amount: 15,
-          payment_method_id: 'pix',
-          description: 'CFiscal - consulta por CNPJ',
-          payer: { email },
-          notification_url: origin + '/api/cfiscal/pix/webhook',
-        });
-    if (
-      !Number.isSafeInteger(p.id) ||
-      p.id <= 0 ||
-      p.external_reference !== order.id ||
-      p.live_mode !== true ||
-      p.payment_method_id !== 'pix' ||
-      p.transaction_amount !== 15 ||
-      p.currency_id !== 'BRL' ||
-      String(p.collector_id) !== collector ||
-      (order.payment && String(p.id) !== order.payment)
-    )
-      throw Error('mismatch');
+    const remoteId = order.payment ?? (await createOrder(order.id, email));
     if (!order.payment) {
       const bound = await db
         .from(ledger)
-        .update({ payment: String(p.id) })
+        .update({ payment: remoteId })
         .eq('id', order.id)
         .is('payment', null)
         .eq('status', 'pending')
@@ -120,8 +100,8 @@ export async function POST(req: Request) {
         .single();
       if (bound.error) throw Error('bind');
     }
-    const pix = p.point_of_interaction?.transaction_data?.qr_code;
-    if (p.status !== 'pending' || typeof pix !== 'string') return reply('pending');
+    const pix = copyCode(await readOrder(remoteId, order.id));
+    if (!pix) return reply('pending');
     return reply('pending', 200, pix);
   } catch {
     return reply('inactive', 503);

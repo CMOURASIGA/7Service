@@ -1,1 +1,8 @@
-{ "git": { "deploymentEnabled": { "release/cfiscal-portal-pix-off-1f4705dc": false } } }
+{
+  "git": {
+    "deploymentEnabled": {
+      "release/cfiscal-portal-pix-off-1f4705dc": false,
+      "release/cfiscal-orders-pix-off-34041c3": false
+    }
+  }
+}

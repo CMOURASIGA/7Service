@@ -11,10 +11,6 @@ export function verifyMercadoPagoOrderWebhook(
   return verifyResource(rawUrl, headers, secret, nowMs, /^ORD[a-z0-9]{10,100}$/i);
 }
 
-export function verifyPixWebhook(url: string, headers: Headers, secret: string) {
-  return verifyResource(url, headers, secret, Date.now(), /^[1-9][0-9]{0,19}$/);
-}
-
 function verifyResource(
   rawUrl: string,
   headers: Headers,

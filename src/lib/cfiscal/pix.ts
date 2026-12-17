@@ -11,6 +11,7 @@ export function settings() {
   const origin = e.CFISCAL_ORIGIN;
   const collector = e.CFISCAL_MP_COLLECTOR;
   const secret = e.CFISCAL_MP_WEBHOOK_SECRET;
+  const applicationId = e.CFISCAL_MP_APPLICATION_ID;
   const token = e.CFISCAL_MP_TOKEN;
   if (
     e.VERCEL_ENV !== 'production' ||
@@ -20,10 +21,12 @@ export function settings() {
     !collector ||
     !/^[1-9]\d+$/.test(collector) ||
     !secret ||
-    !token
+    !applicationId ||
+    !/^[1-9]\d+$/.test(applicationId) ||
+    !token?.startsWith('APP_USR-')
   )
     throw Error('inactive');
-  return { origin, collector, secret, token };
+  return { origin, collector, applicationId, secret, token };
 }
 
 export async function mercado(path: string, key?: string, body?: object) {
