@@ -1,3 +1,4 @@
+import { rtcReady } from '@/lib/cfiscal/rtc-ready';
 import {
   findIdentity,
   currentCustomer,
@@ -13,13 +14,22 @@ const reply = (status: string, code = 200, pix?: string) =>
 
 export async function POST(req: Request) {
   try {
-    const { origin, collector } = settings();
+    const origin = process.env.CFISCAL_ORIGIN;
     if (
+      !origin ||
       req.headers.get('origin') !== origin ||
       !req.headers.get('content-type')?.startsWith('application/json')
     )
       return reply('invalid', 403);
     const input = await req.json();
+    if (input.action === 'wake') {
+      const ok = await rtcReady(input.motor);
+      return Response.json(
+        { ready: ok, sales: ok && process.env.CFISCAL_PIX_SALES === 'enabled' },
+        { status: ok ? 200 : 503, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
+    const { collector } = settings();
     const email = String(input.email || '')
       .trim()
       .toLowerCase();
@@ -55,8 +65,9 @@ export async function POST(req: Request) {
     if (existing.error) throw Error('lookup');
     let order = existing.data;
     if (order?.status === 'paid') return reply('login');
-    if (input.check === true) return reply('pending');
+    if (input.action !== 'buy' || input.check !== false) return reply('pending');
     if (process.env.CFISCAL_PIX_SALES !== 'enabled') return reply('inactive', 503);
+    if (!(await rtcReady(input.motor))) return reply('warming', 503);
     if (!order) {
       await findIdentity(db, email);
       const seller = await mercado('/users/me');

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { createClient } from '@/lib/supabase/client';
 
 const regular = {
@@ -32,13 +32,47 @@ export default function Fiscal() {
   const [motor, setMotor] = useState('regular');
   const [login, setLogin] = useState(false);
 
+  const [paid, setPaid] = useState(false);
+  const [attempt, retry] = useState(0);
+  const [engine, setEngine] = useState({ motor: '', attempt: -1, sales: false, failed: false });
+  const checked = engine.motor === motor && engine.attempt === attempt;
+  const available = checked && !engine.failed;
+  const canBuy = available && engine.sales && !paid && !ready && !login && !pix;
+  useEffect(() => {
+    const controller = new AbortController();
+    async function wake() {
+      try {
+        const response = await fetch('/api/cfiscal/pix', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'wake', motor }),
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (!controller.signal.aborted)
+          setEngine({
+            motor,
+            attempt,
+            sales: data.sales === true,
+            failed: !response.ok || data.ready !== true,
+          });
+      } catch {
+        if (!controller.signal.aborted) setEngine({ motor, attempt, sales: false, failed: true });
+      }
+    }
+    void wake();
+    return () => controller.abort();
+  }, [motor, attempt]);
+
   function reset() {
+    setPaid(false);
     setReady(false);
     setPix('');
     setMessage('');
   }
 
   async function run(action: string, form?: HTMLFormElement) {
+    if (action === 'buy' && !canBuy) return;
     setBusy(true);
     setMessage('');
     try {
@@ -58,9 +92,23 @@ export default function Fiscal() {
         body: JSON.stringify(
           calculate
             ? { ...Object.fromEntries(new FormData(calculate)), motor, cnpj }
-            : { email, cnpj, check: action !== 'buy' },
+            : { email, cnpj, action, motor, check: action !== 'buy' },
         ),
       });
+      if (
+        res.status === 503 &&
+        (
+          await res
+            .clone()
+            .json()
+            .catch(() => null)
+        )?.status === 'warming'
+      ) {
+        retry((n) => n + 1);
+        return setMessage(
+          'O motor está iniciando. Aguarde e tente novamente. Nenhum Pix foi gerado.',
+        );
+      }
       if (calculate) {
         if (!res.ok)
           return setMessage(
@@ -86,6 +134,7 @@ export default function Fiscal() {
         return;
       }
       if (data.status === 'login') {
+        setPaid(true);
         setPix('');
         setLogin(true);
         return setMessage(
@@ -121,7 +170,35 @@ export default function Fiscal() {
       <h1 className="text-3xl font-bold">CFiscal</h1>
       <p>R$ 15 por novo CNPJ. Consulte novamente sem custo com o mesmo Access.</p>
       <fieldset disabled={busy} className="space-y-5">
-        <form onSubmit={submit('buy')} className="space-y-4">
+        <select
+          aria-label="Regime"
+          className={field}
+          value={motor}
+          onChange={(e) => {
+            retry((n) => n + 1);
+            setMotor(e.target.value);
+            setMessage('');
+          }}
+        >
+          <option value="regular">Regime geral</option>
+          <option value="simples">Simples Nacional</option>
+        </select>
+        {!available && (
+          <div role="status">
+            {checked
+              ? 'Motor fiscal iniciando ou indisponível. Aguarde alguns segundos.'
+              : 'Preparando a consulta fiscal…'}{' '}
+            {checked && (
+              <button type="button" className={button} onClick={() => retry((n) => n + 1)}>
+                Tentar novamente
+              </button>
+            )}
+          </div>
+        )}
+        {available && !engine.sales && !ready && (
+          <p>Novas compras temporariamente indisponíveis.</p>
+        )}
+        <form onSubmit={submit(canBuy ? 'buy' : 'check')} className="space-y-4">
           <label className="block">
             E-mail
             <input
@@ -150,7 +227,7 @@ export default function Fiscal() {
           </label>
           {!ready && (
             <div className="flex flex-wrap gap-4">
-              {!pix && <button className={button}>Gerar Pix de R$ 15</button>}
+              {canBuy && <button className={button}>Gerar Pix de R$ 15</button>}
               <button type="button" onClick={() => run('check')}>
                 Verificar acesso
               </button>
@@ -184,18 +261,7 @@ export default function Fiscal() {
         {ready && (
           <form onSubmit={submit('calculate')} className="space-y-4">
             <h2 className="text-xl font-semibold">Calcular IBS e CBS</h2>
-            <select
-              aria-label="Regime"
-              className={field}
-              value={motor}
-              onChange={(e) => {
-                setMotor(e.target.value);
-                setMessage('');
-              }}
-            >
-              <option value="regular">Regime geral</option>
-              <option value="simples">Simples Nacional</option>
-            </select>
+
             {Object.entries({
               base: 'Base de cálculo (R$)',
               classification: 'Classificação tributária',
@@ -212,7 +278,9 @@ export default function Fiscal() {
                 />
               </label>
             ))}
-            <button className={button}>Calcular sem nova cobrança</button>
+            <button disabled={!available} className={button}>
+              Calcular sem nova cobrança
+            </button>
           </form>
         )}
       </fieldset>

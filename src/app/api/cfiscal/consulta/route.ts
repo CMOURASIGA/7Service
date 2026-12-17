@@ -1,3 +1,4 @@
+import { rtcReady } from '@/lib/cfiscal/rtc-ready';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { currentCustomer, database, ledger, validCnpj } from '@/lib/cfiscal/pix';
@@ -62,6 +63,7 @@ export async function POST(req: Request) {
       .eq('status', 'paid')
       .single();
     if (error || !data) return new Response(null, { status: 403 });
+    if (!(await rtcReady(f.motor))) return Response.json({ status: 'warming' }, { status: 503 });
     const id = createHash('sha256')
       .update(JSON.stringify([data.id, f]))
       .digest('hex');
