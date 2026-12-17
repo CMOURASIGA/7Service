@@ -1,6 +1,6 @@
 'use client';
 import { useState, useRef } from 'react';
-import { cents, compare, limit, readNote, scenario } from './operation-data';
+import { standard2027, cents, compare, limit, readNote, scenario } from './operation-data';
 import Guide from './guide';
 import Fiscal from '../consulta/fiscal';
 const money = (n: number | null) =>
@@ -11,6 +11,75 @@ const panel = 'rounded-2xl border border-border bg-white p-5 space-y-4 shadow-sm
 const field = 'block w-full rounded-lg border border-border p-3 mt-1';
 const button = 'rounded-lg bg-brand-600 px-5 py-3 text-white font-semibold';
 type Note = ReturnType<typeof readNote>;
+function Projection({ note, regime }: { note: Note; regime: string }) {
+  const [confirmed, setConfirmed] = useState(false);
+  const result = standard2027(note, regime, confirmed);
+  if (!standard2027(note, regime, true))
+    return (
+      <p className={panel}>
+        Projeção automática indisponível. A regra testada cobre apenas integração de sistemas de TI
+        com tributação integral, base informada e regime regular fora do Simples em 2027. Confirme a
+        classificação, a data e o enquadramento com a contadora. Não altere os códigos para obter um
+        resultado.
+      </p>
+    );
+  return (
+    <section className={panel}>
+      <h2 className="text-xl font-semibold">Projeção para integração de sistemas de TI</h2>
+      <p>NBS 115025000 · CST 000 · Classificação 000001 · Base {money(note.base)}</p>
+      <label className="block">
+        <input
+          type="checkbox"
+          checked={confirmed}
+          onChange={(e) => setConfirmed(e.target.checked)}
+        />{' '}
+        Confirmo que o fato gerador ocorreu em {note.date}, que a classificação está correta e que é
+        um serviço oneroso no Brasil entre particulares, no regime regular, fora do Simples e MEI,
+        sem benefício, redução, regime especial ou outra exceção.
+      </label>
+      <div role="status">
+        {result ? (
+          <>
+            <p className="font-semibold">
+              Simulação local para 2027 · CBS {money(result.cbs)} · IBS {money(result.ibs)}
+            </p>
+            <p>
+              IBS estadual {money(result.state)} e municipal {money(result.city)}. A CBS de
+              referência de 10,5% cai para 10,4% com a redução de 0,1 ponto percentual. Cada parcela
+              do IBS usa 0,05%.
+            </p>
+            <p>
+              Compare com os destaques da nota antes de emitir outra. A projeção não confirma o
+              imposto a pagar nem considera créditos.
+            </p>
+          </>
+        ) : (
+          <p>Sem confirmação, a projeção fica bloqueada.</p>
+        )}
+      </div>
+      <p className="text-sm">
+        Vigência desta projeção de 01/01 a 31/12/2027.{' '}
+        <a
+          className="underline"
+          href="https://legis.senado.gov.br/norma/44612226/publicacao/44616287"
+        >
+          Resolução 61/2026, art. 1º
+        </a>{' '}
+        ·{' '}
+        <a
+          className="underline"
+          href="https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm"
+        >
+          ADCT, art. 127
+        </a>{' '}
+        ·{' '}
+        <a className="underline" href="https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm">
+          LC 214, arts. 344 e 347
+        </a>
+      </p>
+    </section>
+  );
+}
 export default function Operation({ company, regime }: { company: string; regime: string }) {
   const [view, setView] = useState('entry');
   const [note, setNote] = useState<Note | null>(null);
@@ -274,10 +343,13 @@ export default function Operation({ company, regime }: { company: string; regime
                 </>
               )}
             </section>
+            {note && <Projection note={note} regime={regime} />}
             <section className={panel}>
               <h2 className="text-xl font-semibold">Conferência com a calculadora RTC</h2>
               <p>
-                Motor ainda não consultado. Confirme o regime e as alíquotas aplicáveis à data.{' '}
+                Motor ainda não consultado. Para 2027, esta versão do RTC exige alíquotas explícitas
+                e devolve apenas simulação. O portal não aceita esse retorno como cálculo
+                confirmado. Confirme o regime e as alíquotas aplicáveis à data.{' '}
                 {note
                   ? 'Os campos disponíveis serão preenchidos para revisão.'
                   : 'Faltam base fiscal e classificação da operação.'}{' '}

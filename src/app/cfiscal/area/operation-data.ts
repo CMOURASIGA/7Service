@@ -52,6 +52,9 @@ export function readNote(xml: string, company: string) {
   };
   const date = field(dps + 'dCompet');
   return {
+    simpleOption: code(dps + 'prest/regTrib/opSimpNac'),
+    special: code(dps + 'prest/regTrib/regEspTrib'),
+    abroad: !!field(dps + 'serv/locPrest/cPaisPrestacao') || !!field(dps + 'toma/end/endExt/cPais'),
     gross: cents(field(dps + 'valores/vServPrest/vServ')),
     base: cents(field('IBSCBS/valores/vBC')),
     date: /^\d{4}-\d\d-\d\d$/.test(date) ? date : '',
@@ -63,4 +66,43 @@ export function readNote(xml: string, company: string) {
     cst: code(group + 'CST'),
     nbs: code(dps + 'serv/cServ/cNBS'),
   };
+}
+
+// RTC regular f1eebd7, migration 73. Only the tested domestic service.
+// Rates in basis points, per-component HALF_EVEN as in ArredondamentoUtils.
+export function standard2027(
+  n: Pick<
+    ReturnType<typeof readNote>,
+    'date' | 'base' | 'simpleOption' | 'special' | 'abroad' | 'nbs' | 'classification' | 'cst'
+  >,
+  regime: string,
+  confirmed: boolean,
+) {
+  if (
+    !confirmed ||
+    regime !== 'regular' ||
+    n.simpleOption !== '1' ||
+    n.special !== '0' ||
+    n.abroad ||
+    n.cst !== '000' ||
+    n.classification !== '000001' ||
+    n.nbs !== '115025000' ||
+    !/^2027-\d\d-\d\d$/.test(n.date) ||
+    !Number.isFinite(Date.parse(n.date)) ||
+    new Date(n.date).toISOString().slice(0, 10) !== n.date ||
+    !n.base ||
+    n.base < 1 ||
+    !Number.isSafeInteger(n.base * 1040)
+  )
+    return null;
+  const base = n.base;
+  function apply(points: number) {
+    const raw = base * points,
+      q = Math.floor(raw / 10000),
+      r = raw % 10000;
+    return q + Number(r > 5000 || (r === 5000 && q % 2 === 1));
+  }
+  const state = apply(5),
+    city = apply(5);
+  return { cbs: apply(1040), state, city, ibs: state + city };
 }

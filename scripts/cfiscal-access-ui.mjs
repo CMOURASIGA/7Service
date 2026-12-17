@@ -90,6 +90,22 @@ try {
       mimeType: 'application/xml',
       buffer: Buffer.from(content),
     });
+  const service = xml
+    .replace(
+      '<IBSCBS>',
+      '<DPS><infDPS><dCompet>2027-01-15</dCompet><prest><regTrib><opSimpNac>1</opSimpNac><regEspTrib>0</regEspTrib></regTrib></prest><serv><cServ><cNBS>115025000</cNBS></cServ></serv><IBSCBS><valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores></IBSCBS></infDPS></DPS><IBSCBS>',
+    )
+    .replace('100.00', '200.00');
+  await upload(service);
+  await page.getByText(/Sem confirmação/).waitFor();
+  await page.getByRole('checkbox').check();
+  await page.getByText(/Simulação local.*20,80.*0,20/).waitFor();
+  assert.equal(calculations, 0);
+  await page.getByText('Outra operação').click();
+  await upload(service.replace('2027-01-15', '2028-01-15'));
+  await page.getByText(/Projeção automática indisponível/).waitFor();
+  assert.equal(await page.getByRole('checkbox').count(), 0);
+  await page.getByText('Outra operação').click();
   await upload(xml.replace('00000000000000', '11111111111111'));
   await page.getByText('Confira se é uma NFS-e', { exact: false }).waitFor();
   assert.equal(await page.getByText(/Divergência de/).count(), 0);

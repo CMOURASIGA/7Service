@@ -18,3 +18,37 @@ it('separates financial exposure from tax', () => {
   });
   expect(scenario(100, 200, 2).balance).toBe(-100);
 });
+import { standard2027 } from './operation-data';
+const n = {
+  date: '2027-01-15',
+  base: 20000,
+  simpleOption: '1',
+  special: '0',
+  abroad: false,
+  cst: '000',
+  classification: '000001',
+  nbs: '115025000',
+};
+it('matches RTC simulated full taxation and rounds components separately', () => {
+  expect(standard2027(n, 'regular', true)).toEqual({ state: 10, city: 10, ibs: 20, cbs: 2080 });
+  expect(standard2027({ ...n, base: 1000 }, 'regular', true)?.ibs).toBe(0);
+  expect(standard2027({ ...n, base: 3000 }, 'regular', true)?.ibs).toBe(4);
+  expect(standard2027(n, 'regular', false)).toBeNull();
+  expect(standard2027(n, 'simples', true)).toBeNull();
+});
+it.each([
+  { date: '2028-01-01' },
+  { date: '2026-12-31' },
+  { date: '2027-02-29' },
+  { simpleOption: '2' },
+  { simpleOption: '3' },
+  { simpleOption: '' },
+  { abroad: true },
+  { special: '1' },
+  { base: null },
+  { classification: '200043' },
+  { cst: '200' },
+  { nbs: '' },
+])('blocks %j', (patch) => {
+  expect(standard2027({ ...n, ...patch }, 'regular', true)).toBeNull();
+});
