@@ -116,6 +116,7 @@ try {
   await page.getByText(/No híbrido/).waitFor();
   assert.equal(await page.getByText('Calcular no Simples').count(), 0);
   await page.getByRole('combobox').selectOption('inside');
+  await page.getByText(/Tabela de Alíquotas Efetivas do Simples Nacional do PGDAS/).waitFor();
   await page.getByRole('checkbox').check();
   await page.locator('[name=cbs]').fill('2,39');
   await page.locator('[name=ibs]').fill('0,03');

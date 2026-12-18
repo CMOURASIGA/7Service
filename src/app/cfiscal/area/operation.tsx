@@ -107,8 +107,11 @@ function Simple({ note, company }: { note: Note; company: string }) {
         >
           <fieldset disabled={busy} className="space-y-3">
             <p>
-              Base {money(note.base)}. Peça à contadora os dois percentuais efetivos finais desta
-              operação na NFS-e, com duas casas decimais. Não use a alíquota total do Simples.
+              Base {money(note.base)}. O XML sozinho não determina as alíquotas. Peça à contadora
+              que consulte a Tabela de Alíquotas Efetivas do Simples Nacional do PGDAS para o CNPJ
+              e o período da nota e confirme os percentuais finais de CBS e IBS desta operação,
+              com duas casas decimais. Não use a alíquota total do Simples nem arredonde a tabela
+              por conta própria. Sem esses dados, você ainda pode consultar o diagnóstico da nota.
             </p>
             <label className="block">
               <input type="checkbox" name="confirmed" required /> Confirmo a data {note.date},
