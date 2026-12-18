@@ -54,6 +54,7 @@ try {
   });
   await page.goto(origin + '/cfiscal/area?paid=true');
   await page.getByText(/Verifique o acesso ao CNPJ/).waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Planejar 2027' }).count(), 0);
   const calc = page.getByText('Calcular IBS e CBS');
   assert.equal(await calc.count(), 0);
   await page.goto(origin + '/cfiscal');
@@ -80,6 +81,21 @@ try {
   assert.equal(await calc.count(), 0);
   assert.equal(await page.locator('textarea').count(), 0);
   await page.getByRole('button', { name: 'Acessar CFiscal' }).click();
+  await page.getByRole('heading', { name: 'Planejar 2027' }).waitFor();
+  const buysBeforePlanning = buys;
+  await page.getByLabel('Receita projetada por mês (R$)').fill('20000');
+  await page.getByLabel('Custos e despesas sem folha e tributos por mês (R$)').fill('8000');
+  await page.getByLabel('Folha e encargos por mês (R$)').fill('4000');
+  await page.getByRole('button', { name: 'Projetar 2027' }).click();
+  await page.getByText(/Confirme o regime e o percentual total/).waitFor();
+  await page.getByLabel('Regime previsto para a projeção').selectOption('das');
+  await page.getByLabel('Percentual total para reserva tributária (%)', { exact: true }).fill('10');
+  await page.getByRole('button', { name: 'Projetar 2027' }).click();
+  await page.getByText('Total para reservar').waitFor();
+  assert.match(await page.getByText('Total para reservar').locator('..').innerText(), /24\.000,00/);
+  assert.equal(buys, buysBeforePlanning);
+  const openNote = () => page.getByRole('button', { name: 'Conferir nota ou XML' }).click();
+  await openNote();
   const guide = page.getByText('Ver minha orientação');
   const entry = page.getByText('Analisar operação');
   await entry.waitFor();
@@ -148,17 +164,21 @@ try {
   await page.getByText('Voltar à operação').click();
   await page.getByText(/Divergência de/).waitFor();
   await page.reload();
+  await openNote();
   await entry.waitFor();
   assert.equal(await page.getByText(/Divergência de/).count(), 0);
   assert.equal(page.url(), origin + '/cfiscal/area');
   assert.equal(await calc.count(), 0);
   for (const simple of [true, false]) {
-    if (!simple) await page.reload();
+    if (!simple) {
+      await page.reload();
+      await openNote();
+    }
     await page.getByText(/Orientação por regime/).click();
     await guide.waitFor();
     for (const [index, value] of (simple ? ['1', '1', '1', '1'] : ['2', '2', '3', '4']).entries())
-      await page.locator('select').nth(index).selectOption(value);
-    if (simple) await page.getByLabel('Ainda não confirmei').check();
+      await page.getByRole('main').locator('select').nth(index).selectOption(value);
+    if (simple) await page.getByRole('radio', { name: 'Ainda não confirmei', exact: true }).check();
     await guide.click();
     await page.getByText('Notas fiscais em 2027').waitFor();
     await page.getByText('O que preparar para 2028').waitFor();
@@ -169,6 +189,7 @@ try {
     assert.equal(calculations, 0);
   }
   await page.reload();
+  await openNote();
   await entry.waitFor();
   await upload(xml);
   await page.getByText('Conferir no motor RTC').click();

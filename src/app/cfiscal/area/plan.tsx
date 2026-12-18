@@ -1,0 +1,237 @@
+'use client';
+
+import { useState } from 'react';
+import { emptyInputs, inputFields, months, parsePlan, type Inputs } from './plan-data';
+
+const panel = 'space-y-4 rounded-2xl border border-border bg-white p-5 shadow-sm';
+const field = 'mt-1 block w-full rounded-lg border border-border p-3';
+const money = (n: number | null) =>
+  n === null
+    ? 'Não estimado'
+    : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(n / 100);
+
+export default function Plan() {
+  const [base, setBase] = useState<Inputs>(emptyInputs);
+  const [monthly, setMonthly] = useState<Partial<Inputs>[]>([]);
+  const [regime, setRegime] = useState('');
+  const [target, setTarget] = useState('');
+  const [snapshot, setSnapshot] = useState<ReturnType<typeof parsePlan> | null>(null);
+  const [openMonth, setOpenMonth] = useState('0');
+  const monthIndex = Number(openMonth);
+
+  return (
+    <div className="space-y-5">
+      <header className="space-y-2">
+        <h1 className="text-brand-700 text-3xl font-bold">Planejar 2027</h1>
+        <p>
+          Veja quanto reservar, quanto pode sobrar no mês e o que confirmar com a contabilidade. Não
+          precisa de nota ou XML para começar.
+        </p>
+      </header>
+      <form
+        className={panel}
+        onChange={() => setSnapshot(null)}
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSnapshot(parsePlan(regime, base, monthly, target));
+        }}
+      >
+        <h2 className="text-xl font-semibold">Dados do seu cenário</h2>
+        <div className="grid gap-4 md:grid-cols-2">
+          <label>
+            Regime previsto para a projeção
+            <select
+              className={field}
+              value={regime}
+              onChange={(e) => {
+                setRegime(e.target.value);
+                setBase((p) => ({ ...p, rate: '' }));
+                setMonthly((p) => p.map((m) => ({ ...m, rate: '' })));
+              }}
+            >
+              <option value="">Ainda não confirmei</option>
+              <option value="das">Simples Nacional, IBS e CBS no DAS</option>
+              <option value="hybrid">Simples Nacional, IBS e CBS fora do DAS</option>
+              <option value="regular">Regime regular de IBS e CBS</option>
+            </select>
+          </label>
+          <label>
+            Margem desejada (%) <span className="text-sm">(opcional)</span>
+            <input
+              className={field}
+              inputMode="decimal"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+            />
+          </label>
+          {inputFields.map(([key, label]) => (
+            <label key={key}>
+              {label}
+              {key === 'rate' ? '' : ' por mês (R$)'}
+              <input
+                className={field}
+                inputMode="decimal"
+                disabled={key === 'rate' && !regime}
+                value={base[key]}
+                onChange={(e) => setBase({ ...base, [key]: e.target.value })}
+              />
+            </label>
+          ))}
+        </div>
+        <p className="text-sm">
+          Use números sem separador de milhares (ex.: 15000,00). Preencha 0 só quando o valor for
+          realmente zero.
+          {regime === 'das'
+            ? ' Informe o percentual total para reserva já incluindo o que for recolhido no DAS. Não some IBS/CBS de novo.'
+            : ' Peça à contabilidade um percentual total de reserva para o seu cenário, sem repetir tributos. Não use uma alíquota nominal isolada.'}
+        </p>
+        <details>
+          <summary className="cursor-pointer font-semibold">
+            Ajustar um mês com receita ou despesas diferentes
+          </summary>
+          <div className="mt-4 space-y-3">
+            <label>
+              Mês
+              <select
+                className={field}
+                value={openMonth}
+                onChange={(e) => setOpenMonth(e.target.value)}
+              >
+                {months.map((month, i) => (
+                  <option value={i} key={month}>
+                    {month}/2027
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="text-sm">Deixe em branco para usar o valor mensal acima.</p>
+            <div className="grid gap-4 md:grid-cols-2">
+              {inputFields.map(([key, label]) => (
+                <label key={key}>
+                  {label}
+                  {key === 'rate' ? ' deste mês' : ' deste mês (R$)'}
+                  <input
+                    className={field}
+                    inputMode="decimal"
+                    disabled={key === 'rate' && !regime}
+                    value={monthly[monthIndex]?.[key] ?? ''}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setMonthly((prev) => {
+                        const next = prev.slice();
+                        next[monthIndex] = { ...next[monthIndex], [key]: value };
+                        return next;
+                      });
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+        </details>
+        <button
+          className="bg-brand-600 rounded-lg px-5 py-3 font-semibold text-white"
+          type="submit"
+        >
+          Projetar 2027
+        </button>
+      </form>
+      {snapshot && (
+        <section className={panel} aria-live="polite">
+          <h2 className="text-xl font-semibold">Seu cenário de 2027</h2>
+          <dl className="grid gap-3 md:grid-cols-2">
+            <div>
+              <dt>Receita no ano</dt>
+              <dd className="font-semibold">{money(snapshot.annual.revenue)}</dd>
+            </div>
+            <div>
+              <dt>Resultado antes da reserva</dt>
+              <dd className="font-semibold">{money(snapshot.annual.operating)}</dd>
+            </div>
+            <div>
+              <dt>Total para reservar</dt>
+              <dd className="font-semibold">{money(snapshot.annual.reserve)}</dd>
+            </div>
+            <div>
+              <dt>Resultado após a reserva</dt>
+              <dd className="font-semibold">{money(snapshot.annual.result)}</dd>
+            </div>
+          </dl>
+          {snapshot.annual.operating === null && (
+            <p>
+              Complete receita, custos e folha em todos os meses para fechar o total operacional.
+            </p>
+          )}
+          {snapshot.annual.reserve === null && (
+            <p>
+              Confirme o regime e o percentual total com a contabilidade para projetar a reserva do
+              ano.
+            </p>
+          )}
+          {snapshot.softest && (
+            <p>
+              Mês de menor resultado após a reserva: {snapshot.softest.month}/2027 (
+              {money(snapshot.softest.result)}).
+            </p>
+          )}
+          <p className="text-sm">
+            Projeção, não apuração fiscal. O resultado só aproxima o caixa se receitas e despesas
+            forem recebidas e pagas no mesmo mês; não inclui saldo inicial, dívidas ou prazos de
+            recebimento.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">Projeção financeira mensal de 2027</caption>
+              <thead>
+                <tr>
+                  {[
+                    'Mês',
+                    'Receita',
+                    'Antes da reserva',
+                    'Reserva',
+                    'Após reserva',
+                    'Margem',
+                    'Faturamento-alvo',
+                  ].map((h) => (
+                    <th className="p-2" key={h} scope="col">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {snapshot.rows.map((r) => (
+                  <tr key={r.month} className="border-border border-t">
+                    <th className="p-2" scope="row">
+                      {r.month}
+                    </th>
+                    {[r.revenue, r.operating, r.reserve, r.result].map((v, i) => (
+                      <td key={i} className="p-2">
+                        {money(v)}
+                      </td>
+                    ))}
+                    <td className="p-2">
+                      {r.margin === null
+                        ? 'Não estimada'
+                        : r.margin.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%'}
+                    </td>
+                    <td className="p-2">{money(r.targetRevenue)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-sm">
+            Faturamento-alvo: receita mensal necessária para cobrir custos, reserva e a margem
+            desejada. Revise preço e volume de vendas juntos.
+          </p>
+          <h3 className="font-semibold">O que levar à contabilidade</h3>
+          <p>
+            Confirme o regime e a reserva por período, pergunte quais campos da nota mudam em 2027 e
+            quais documentos precisa guardar para as obrigações de 2028.
+          </p>
+        </section>
+      )}
+    </div>
+  );
+}

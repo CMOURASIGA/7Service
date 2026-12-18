@@ -2,8 +2,10 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Operation from './operation';
+import Plan from './plan';
 export default function Area() {
   const [selection, setSelection] = useState<{ company: string; regime: string } | null>(null);
+  const [view, setView] = useState<'plan' | 'note'>('plan');
   const [message, setMessage] = useState('Verificando acesso…');
   useEffect(() => {
     let active = true;
@@ -43,7 +45,36 @@ export default function Area() {
       window.removeEventListener('pageshow', restore);
     };
   }, []);
-  if (selection) return <Operation {...selection} />;
+  if (selection)
+    return (
+      <>
+        <nav
+          aria-label="Ferramentas do CFiscal"
+          className="mx-auto flex max-w-6xl flex-wrap gap-2 px-6 pt-6"
+        >
+          <button
+            type="button"
+            aria-pressed={view === 'plan'}
+            onClick={() => setView('plan')}
+            className="border-border aria-pressed:bg-brand-600 rounded-lg border px-4 py-2 aria-pressed:text-white"
+          >
+            Planejar 2027
+          </button>
+          <button
+            type="button"
+            aria-pressed={view === 'note'}
+            onClick={() => setView('note')}
+            className="border-border aria-pressed:bg-brand-600 rounded-lg border px-4 py-2 aria-pressed:text-white"
+          >
+            Conferir nota ou XML
+          </button>
+        </nav>
+        <main hidden={view !== 'plan'} className="mx-auto max-w-6xl px-6 py-5">
+          <Plan />
+        </main>
+        {view === 'note' && <Operation {...selection} />}
+      </>
+    );
   return (
     <main className="mx-auto max-w-xl space-y-4 p-8">
       <h1 className="text-brand-700 text-xl font-bold">CFiscal</h1>
