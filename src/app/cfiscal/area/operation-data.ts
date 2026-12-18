@@ -52,6 +52,8 @@ export function readNote(xml: string, company: string) {
   };
   const date = field(dps + 'dCompet');
   return {
+    collection: code(dps + 'prest/regTrib/regApIBSCBSSN'),
+    taxRegime: code(dps + 'prest/regTrib/regApTribSN'),
     simpleOption: code(dps + 'prest/regTrib/opSimpNac'),
     special: code(dps + 'prest/regTrib/regEspTrib'),
     abroad: !!field(dps + 'serv/locPrest/cPaisPrestacao') || !!field(dps + 'toma/end/endExt/cPais'),
@@ -105,4 +107,42 @@ export function standard2027(
   const state = apply(5),
     city = apply(5);
   return { cbs: apply(1040), state, city, ibs: state + city };
+}
+
+// RTC Simples 1.0.2, classic contract 2.0.0. Rates must already be resolved for this service.
+export function eligibleSimple(n: ReturnType<typeof readNote>) {
+  return (
+    n.simpleOption === '3' &&
+    n.taxRegime === '1' &&
+    (!n.collection || n.collection === '1') &&
+    n.special === '0' &&
+    !n.abroad &&
+    n.nbs === '115025000' &&
+    n.cst === '000' &&
+    n.classification === '000001' &&
+    !!n.base &&
+    /^2027-\d\d-\d\d$/.test(n.date) &&
+    Number.isFinite(Date.parse(n.date)) &&
+    new Date(n.date).toISOString().slice(0, 10) === n.date
+  );
+}
+export function simpleService(
+  n: ReturnType<typeof readNote>,
+  confirmed: boolean,
+  cbs: string,
+  ibs: string,
+) {
+  const valid = (v: string) => /^\d{1,2}[.,]\d{2}$/.test(v) && Number(v.replace(',', '.')) > 0;
+  if (!confirmed || !eligibleSimple(n) || !n.base || !valid(cbs) || !valid(ibs)) return null;
+  return {
+    motor: 'simples',
+    date: n.date,
+    base: (n.base / 100).toFixed(2),
+    classification: n.classification,
+    activity: '09',
+    crt: '1',
+    is: '0',
+    cbs: cbs.replace(',', '.'),
+    ibs: ibs.replace(',', '.'),
+  };
 }

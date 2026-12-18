@@ -16,6 +16,14 @@ try {
     const req = route.request();
     assert(!req.postData()?.includes('PRIVATE_XML_MARKER'));
     if (!req.url().startsWith(origin + '/')) return route.abort();
+    if (req.url() === origin + '/api/cfiscal/consulta' && req.postDataJSON().motor === 'simples') {
+      const f = req.postDataJSON();
+      assert.equal(f.activity, '09');
+      assert.equal(f.cbs, '2.39');
+      assert.equal(f.ibs, '0.03');
+      assert.equal(f.base, '10000.00');
+      return route.fulfill({ json: { cnpj: f.cnpj, cbs: '239.00', ibs: '3.00' } });
+    }
     if (req.url() === origin + '/api/cfiscal/consulta')
       return ++calculations === 1
         ? route.fulfill({ status: 503, json: {} })
@@ -96,6 +104,24 @@ try {
       '<DPS><infDPS><dCompet>2027-01-15</dCompet><prest><regTrib><opSimpNac>1</opSimpNac><regEspTrib>0</regEspTrib></regTrib></prest><serv><cServ><cNBS>115025000</cNBS></cServ></serv><IBSCBS><valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores></IBSCBS></infDPS></DPS><IBSCBS>',
     )
     .replace('100.00', '200.00');
+  const sn = service
+    .replace('2027-01-15', '2027-03-15')
+    .replace('200.00', '10000.00')
+    .replace(
+      '<opSimpNac>1</opSimpNac>',
+      '<opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regApIBSCBSSN>1</regApIBSCBSSN>',
+    );
+  await upload(sn);
+  await page.getByRole('combobox').selectOption('outside');
+  await page.getByText(/No híbrido/).waitFor();
+  assert.equal(await page.getByText('Calcular no Simples').count(), 0);
+  await page.getByRole('combobox').selectOption('inside');
+  await page.getByRole('checkbox').check();
+  await page.locator('[name=cbs]').fill('2,39');
+  await page.locator('[name=ibs]').fill('0,03');
+  await page.getByText('Calcular no Simples').click();
+  await page.getByText(/RTC Simples.*239,00.*3,00.*242,00/).waitFor();
+  await page.getByText('Outra operação').click();
   await upload(service);
   await page.getByText(/Sem confirmação/).waitFor();
   await page.getByRole('checkbox').check();

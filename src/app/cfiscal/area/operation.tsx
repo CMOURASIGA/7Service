@@ -1,6 +1,15 @@
 'use client';
 import { useState, useRef } from 'react';
-import { standard2027, cents, compare, limit, readNote, scenario } from './operation-data';
+import {
+  simpleService,
+  eligibleSimple,
+  standard2027,
+  cents,
+  compare,
+  limit,
+  readNote,
+  scenario,
+} from './operation-data';
 import Guide from './guide';
 import Fiscal from '../consulta/fiscal';
 const money = (n: number | null) =>
@@ -11,6 +20,119 @@ const panel = 'rounded-2xl border border-border bg-white p-5 space-y-4 shadow-sm
 const field = 'block w-full rounded-lg border border-border p-3 mt-1';
 const button = 'rounded-lg bg-brand-600 px-5 py-3 text-white font-semibold';
 type Note = ReturnType<typeof readNote>;
+function Simple({ note, company }: { note: Note; company: string }) {
+  const [mode, setMode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState('');
+  return (
+    <section className={panel}>
+      <h2 className="text-xl font-semibold">IBS e CBS no Simples Nacional</h2>
+      <label>
+        Como a empresa recolhe esses tributos neste mês?
+        <select
+          className={field}
+          disabled={busy}
+          value={mode}
+          onChange={(e) => {
+            setMode(e.target.value);
+            setResult('');
+          }}
+        >
+          <option value="">Ainda não confirmei</option>
+          <option value="inside">Dentro do Simples</option>
+          <option value="outside">Fora do Simples (híbrido)</option>
+        </select>
+      </label>
+      {mode === 'outside' || note.collection === '3' ? (
+        <p>
+          No híbrido, o motor do Simples não apura esses dois tributos. Confirme a opção vigente com
+          a contadora. A conferência da nota continua disponível.
+        </p>
+      ) : mode !== 'inside' ? (
+        <p>
+          Confirme a opção vigente com a contadora antes de calcular. A seleção inicial do portal
+          não comprova o regime.
+        </p>
+      ) : !eligibleSimple(note) ? (
+        <p>
+          Esta conferência exige NFS-e de integração de sistemas em 2027, base positiva, tributação
+          integral e enquadramento compatível. Confirme os dados ausentes ou divergentes com a
+          contadora.
+        </p>
+      ) : (
+        <form
+          onChange={() => setResult('')}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const input = simpleService(
+              note,
+              f.get('confirmed') === 'on',
+              String(f.get('cbs')),
+              String(f.get('ibs')),
+            );
+            if (!input) return setResult('Confira os percentuais finais com duas casas decimais.');
+            setBusy(true);
+            try {
+              const r = await fetch('/api/cfiscal/consulta', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...input, cnpj: company }),
+              });
+              if (!r.ok)
+                return setResult(
+                  r.status === 503
+                    ? 'Motor em preparação ou indisponível. Tente novamente sem pagar.'
+                    : 'Não foi possível confirmar o cálculo. Confira o acesso e os dados.',
+                );
+              const d = await r.json();
+              const c = cents(String(d.cbs)),
+                i = cents(String(d.ibs));
+              if (d.cnpj !== company || c === null || i === null) throw Error();
+              setResult(
+                'RTC Simples · CBS ' +
+                  money(c) +
+                  ' · IBS ' +
+                  money(i) +
+                  ' · Soma ' +
+                  money(c + i) +
+                  '. Estimativa com os percentuais informados. Não representa o total do DAS.',
+              );
+            } catch {
+              setResult('Não foi possível confirmar o cálculo.');
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <fieldset disabled={busy} className="space-y-3">
+            <p>
+              Base {money(note.base)}. Peça à contadora os dois percentuais efetivos finais desta
+              operação na NFS-e, com duas casas decimais. Não use a alíquota total do Simples.
+            </p>
+            <label className="block">
+              <input type="checkbox" name="confirmed" required /> Confirmo a data {note.date},
+              serviço interno entre particulares de integração de sistemas sujeito ao fator R
+              (atividade 09), Anexo III, sem retenção, benefício, sublimite ou Imposto Seletivo.
+            </label>
+            {['cbs', 'ibs'].map((name) => (
+              <label className="block" key={name}>
+                {name.toUpperCase()} efetiva (%)
+                <input required name={name} inputMode="decimal" className={field} />
+              </label>
+            ))}
+            <p>
+              Ao calcular, o portal recebe o CNPJ e os parâmetros da operação. O XML permanece nesta
+              aba.
+            </p>
+            <button className={button}>Calcular no Simples</button>
+          </fieldset>
+          <p role="status">{busy ? 'Consultando…' : result}</p>
+        </form>
+      )}
+    </section>
+  );
+}
 function Projection({ note, regime }: { note: Note; regime: string }) {
   const [confirmed, setConfirmed] = useState(false);
   const result = standard2027(note, regime, confirmed);
@@ -343,22 +465,33 @@ export default function Operation({ company, regime }: { company: string; regime
                 </>
               )}
             </section>
-            {note && <Projection note={note} regime={regime} />}
-            <section className={panel}>
-              <h2 className="text-xl font-semibold">Conferência com a calculadora RTC</h2>
-              <p>
-                Motor ainda não consultado. Para 2027, esta versão do RTC exige alíquotas explícitas
-                e devolve apenas simulação. O portal não aceita esse retorno como cálculo
-                confirmado. Confirme o regime e as alíquotas aplicáveis à data.{' '}
-                {note
-                  ? 'Os campos disponíveis serão preenchidos para revisão.'
-                  : 'Faltam base fiscal e classificação da operação.'}{' '}
-                Só ao calcular serão enviados os campos do cálculo e o CNPJ ao portal.
+            {note?.simpleOption === '3' ? (
+              <Simple note={note} company={company} />
+            ) : note?.simpleOption === '2' ? (
+              <p className={panel}>
+                A conferência do XML continua disponível. O cálculo para MEI exige regras próprias.
               </p>
-              <button className={button} onClick={() => go('rtc')}>
-                Conferir no motor RTC
-              </button>
-            </section>
+            ) : (
+              <>
+                {note && <Projection note={note} regime={regime} />}
+                <section className={panel}>
+                  <h2 className="text-xl font-semibold">Conferência com a calculadora RTC</h2>
+                  <p>
+                    Motor ainda não consultado. No regime regular em 2027, esta versão do RTC exige
+                    alíquotas explícitas e devolve apenas simulação. O portal não aceita esse
+                    retorno como cálculo confirmado. Confirme o regime e as alíquotas aplicáveis à
+                    data.{' '}
+                    {note
+                      ? 'Os campos disponíveis serão preenchidos para revisão.'
+                      : 'Faltam base fiscal e classificação da operação.'}{' '}
+                    Só ao calcular serão enviados os campos do cálculo e o CNPJ ao portal.
+                  </p>
+                  <button className={button} onClick={() => go('rtc')}>
+                    Conferir no motor RTC
+                  </button>
+                </section>
+              </>
+            )}
             <section className={panel}>
               <h2 className="text-xl font-semibold">O que preparar para 2028</h2>
               <p>

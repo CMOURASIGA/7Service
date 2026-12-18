@@ -52,3 +52,43 @@ it.each([
 ])('blocks %j', (patch) => {
   expect(standard2027({ ...n, ...patch }, 'regular', true)).toBeNull();
 });
+import { simpleService } from './operation-data';
+const full = {
+  ...n,
+  base: 1000000,
+  date: '2027-03-15',
+  simpleOption: '3',
+  taxRegime: '1',
+  collection: '1',
+  gross: null,
+  state: null,
+  city: null,
+  ibs: null,
+  cbs: null,
+};
+it('requires final service rates and confirmed full Simples', () => {
+  expect(simpleService(full, true, '2,39', '0,03')).toEqual({
+    motor: 'simples',
+    crt: '1',
+    activity: '09',
+    base: '10000.00',
+    date: '2027-03-15',
+    classification: '000001',
+    is: '0',
+    cbs: '2.39',
+    ibs: '0.03',
+  });
+  expect(simpleService(full, false, '2,39', '0,03')).toBeNull();
+  for (const rate of ['', '2.3874', '0.00'])
+    expect(simpleService(full, true, rate, '0,03')).toBeNull();
+  for (const patch of [
+    { collection: '3' },
+    { simpleOption: '2' },
+    { simpleOption: '1' },
+    { taxRegime: '2' },
+    { date: '2028-01-01' },
+    { base: null },
+    { nbs: '' },
+  ])
+    expect(simpleService({ ...full, ...patch }, true, '2,39', '0,03')).toBeNull();
+});
