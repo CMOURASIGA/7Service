@@ -52,3 +52,25 @@ describe('Planejar 2027', () => {
     expect(p.rows[0].targetRevenue).toBeNull();
   });
 });
+
+it('accepts unambiguous Brazilian money and rejects malformed or ambiguous input', () => {
+  for (const value of ['14532,26', '14.532,26', '14532.26'])
+    expect(decimal(value, 100_000_000, true)).toBe(1_453_226);
+  expect(decimal('1.234.567', 100_000_000, true)).toBe(123_456_700);
+  for (const value of ['1.234', '12.34,56', '1,234.56', '-1', '1.000,000', 'abc'])
+    expect(decimal(value, 100_000_000, true)).toBeNull();
+  expect(decimal('100', 99.99)).toBeNull();
+  expect(decimal('1.000,00', 99.99)).toBeNull();
+  const p = parsePlan(
+    'das',
+    { revenue: '20.000,00', costs: '14.532,26', payroll: '0', rate: '6' },
+    [],
+    '10',
+  );
+  expect(p.rows[0]).toMatchObject({
+    revenue: 2_000_000,
+    operating: 546_774,
+    reserve: 120_000,
+    result: 426_774,
+  });
+});

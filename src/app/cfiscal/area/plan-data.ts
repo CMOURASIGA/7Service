@@ -26,9 +26,13 @@ export type Inputs = Record<Field, string>;
 
 export const emptyInputs: Inputs = { revenue: '', costs: '', payroll: '', rate: '' };
 
-export function decimal(raw: string, limit: number): number | null {
-  const value = raw.trim();
-  if (!/^\d{1,9}([,.]\d{1,2})?$/.test(value)) return null;
+export function decimal(raw: string, limit: number, money = false): number | null {
+  let value = raw.trim();
+  const groupedDecimal = /^\d{1,3}(?:\.\d{3})+,\d{1,2}$/;
+  const groupedInteger = /^\d{1,3}(?:\.\d{3}){2,}$/;
+  if (money && (groupedDecimal.test(value) || groupedInteger.test(value)))
+    value = value.replaceAll('.', '');
+  if (!/^\d{1,10}([,.]\d{1,2})?$/.test(value)) return null;
   const n = Number(value.replace(',', '.'));
   return n <= limit ? Math.round(n * 100) : null;
 }
@@ -44,9 +48,9 @@ export function parsePlan(
     const raw = Object.fromEntries(
       inputFields.map(([key]) => [key, monthly[i]?.[key]?.trim() ? monthly[i][key] : base[key]]),
     ) as Inputs;
-    const revenue = decimal(raw.revenue, 100_000_000);
-    const costs = decimal(raw.costs, 100_000_000);
-    const payroll = decimal(raw.payroll, 100_000_000);
+    const revenue = decimal(raw.revenue, 100_000_000, true);
+    const costs = decimal(raw.costs, 100_000_000, true);
+    const payroll = decimal(raw.payroll, 100_000_000, true);
     const rate = regime ? decimal(raw.rate, 99.99) : null;
     const operating =
       revenue === null || costs === null || payroll === null ? null : revenue - costs - payroll;

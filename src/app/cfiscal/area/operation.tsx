@@ -10,6 +10,7 @@ import {
   readNote,
   scenario,
 } from './operation-data';
+import { decimal } from './plan-data';
 import Guide from './guide';
 import Fiscal from '../consulta/fiscal';
 const money = (n: number | null) =>
@@ -216,6 +217,7 @@ export default function Operation({ company, regime }: { company: string; regime
   const [date, setDate] = useState('');
   const [error, setError] = useState('');
   const [reading, setReading] = useState(false);
+  const [operationErrors, setOperationErrors] = useState({ price: false, cost: false });
   const file = useRef<HTMLInputElement>(null);
   function go(next: string) {
     setView(next);
@@ -336,9 +338,11 @@ export default function Operation({ company, regime }: { company: string; regime
               onSubmit={(e) => {
                 e.preventDefault();
                 const f = new FormData(e.currentTarget);
-                const v = cents(String(f.get('price'))),
-                  c = cents(String(f.get('cost')));
-                if (!v || c === null) return;
+                const v = decimal(String(f.get('price')), 9_999_999_999, true),
+                  c = decimal(String(f.get('cost')), 9_999_999_999, true);
+                const errors = { price: v === null || v <= 0, cost: c === null };
+                setOperationErrors(errors);
+                if (errors.price || errors.cost || v === null || c === null) return;
                 setGross(v);
                 setCost(c);
                 setCount(Number(f.get('count')));
@@ -371,11 +375,23 @@ export default function Operation({ company, regime }: { company: string; regime
                       name={i ? 'cost' : 'price'}
                       required
                       className={field}
-                      type="number"
-                      min={i ? 0 : 0.01}
-                      max="9999999999"
-                      step="0.01"
+                      type="text"
+                      inputMode="decimal"
+                      aria-invalid={i ? operationErrors.cost : operationErrors.price}
+                      aria-describedby={
+                        (i ? operationErrors.cost : operationErrors.price)
+                          ? `operation-${i ? 'cost' : 'price'}-error`
+                          : undefined
+                      }
                     />
+                    {(i ? operationErrors.cost : operationErrors.price) && (
+                      <span id={`operation-${i ? 'cost' : 'price'}-error`} role="alert">
+                        {i
+                          ? 'Informe um custo válido igual ou maior que zero.'
+                          : 'Informe um preço válido maior que zero.'}{' '}
+                        Use 14132,26 ou 14.132,26.
+                      </span>
+                    )}
                   </label>
                 ))}
                 <label>

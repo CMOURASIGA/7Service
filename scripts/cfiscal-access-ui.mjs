@@ -86,17 +86,47 @@ try {
   await page.getByText(/o destaque documental de IBS e CBS é teste/).waitFor();
   assert.equal(await page.getByText(/orientações oficiais divergentes/).count(), 0);
   const buysBeforePlanning = buys;
+  await page.getByLabel('Receita projetada por mês (R$)').fill('20.000,00');
+  await page.getByLabel('Custos e despesas sem folha e tributos por mês (R$)').fill('12.34,56');
+  await page.getByRole('button', { name: 'Projetar 2027' }).click();
+  await page.getByText('Corrija os campos destacados antes de projetar.').waitFor();
+  assert.equal(
+    await page.getByRole('heading', { name: 'Relatório do cenário de 2027' }).count(),
+    0,
+  );
+  assert.equal(
+    await page
+      .getByLabel('Custos e despesas sem folha e tributos por mês (R$)')
+      .getAttribute('aria-invalid'),
+    'true',
+  );
   await page.getByLabel('Receita projetada por mês (R$)').fill('20000');
-  await page.getByLabel('Custos e despesas sem folha e tributos por mês (R$)').fill('8000');
+  await page.getByLabel('Custos e despesas sem folha e tributos por mês (R$)').fill('8.000,00');
   await page.getByLabel('Folha e encargos por mês (R$)').fill('4000');
   await page.getByRole('button', { name: 'Projetar 2027' }).click();
   await page.getByText(/Confirme o regime e o percentual total/).waitFor();
   await page.getByLabel('Regime previsto para a projeção').selectOption('das');
-  await page.getByLabel('Percentual total para reserva tributária (%)', { exact: true }).fill('10');
+  await page
+    .getByLabel('Percentual total para reserva tributária (%)', { exact: true })
+    .fill('100');
+  await page.getByRole('button', { name: 'Projetar 2027' }).click();
+  await page.getByText(/Informe percentual entre 0 e 99,99/).waitFor();
+  assert.equal(
+    await page.getByRole('heading', { name: 'Relatório do cenário de 2027' }).count(),
+    0,
+  );
+  await page.locator('[aria-describedby=base-rate-error]').fill('10');
+  await page.getByText('Ajustar um mês com receita ou despesas diferentes').click();
+  await page.getByLabel('Custos e despesas sem folha e tributos deste mês (R$)').fill('1.234');
+  await page.getByRole('button', { name: 'Projetar 2027' }).click();
+  await page.getByText(/Corrija os campos destacados antes de projetar/).waitFor();
+  await page.getByLabel('Custos e despesas sem folha e tributos deste mês (R$)').fill('8.000,00');
   await page.getByRole('button', { name: 'Projetar 2027' }).click();
   await page.getByText('Total para reservar').waitFor();
   await page.getByText(/A reserva financeira acima usa apenas os percentuais informados/).waitFor();
   assert.match(await page.getByText('Total para reservar').locator('..').innerText(), /24\.000,00/);
+  if (process.env.REPORT_PATH)
+    await page.pdf({ path: process.env.REPORT_PATH, format: 'A4', printBackground: true });
   assert.equal(buys, buysBeforePlanning);
   const openNote = () => page.getByRole('button', { name: 'Conferir nota ou XML' }).click();
   await openNote();
@@ -104,11 +134,21 @@ try {
   const entry = page.getByText('Analisar operação');
   await entry.waitFor();
   await page.locator('[name=date]').fill('2027-04');
+  await page.locator('[name=price]').fill('1.234');
+  await page.locator('[name=cost]').fill('75');
+  await entry.click();
+  await page.getByText(/Informe um preço válido maior que zero/).waitFor();
   await page.locator('[name=price]').fill('100');
   await page.locator('[name=cost]').fill('75');
   await page.locator('[name=count]').fill('4');
   await entry.click();
   await page.getByText(/400,00.*100,00/).waitFor();
+  await page.getByText('Outra operação').click();
+  await page.locator('[name=date]').fill('2027-04');
+  await page.locator('[name=price]').fill('1.500,00');
+  await page.locator('[name=cost]').fill('500,00');
+  await entry.click();
+  await page.getByText(/Preço menos custo direto.*1.000,00/).waitFor();
   await page.getByText('Outra operação').click();
   const xml =
     '<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe><nNFSe>1</nNFSe><emit><CNPJ>00000000000000</CNPJ><xNome>PRIVATE_XML_MARKER</xNome></emit><IBSCBS><valores><vBC>100.00</vBC></valores><totCIBS><gIBS><gIBSUFTot><vIBSUF>1.00</vIBSUF></gIBSUFTot><gIBSMunTot><vIBSMun>0.20</vIBSMun></gIBSMunTot><vIBSTot>1.30</vIBSTot></gIBS></totCIBS></IBSCBS></infNFSe></NFSe>';

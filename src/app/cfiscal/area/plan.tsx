@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { emptyInputs, inputFields, months, parsePlan, type Inputs } from './plan-data';
+import { decimal, emptyInputs, inputFields, months, parsePlan, type Inputs } from './plan-data';
 
 const panel = 'space-y-4 rounded-2xl border border-border bg-white p-5 shadow-sm';
 const field = 'mt-1 block w-full rounded-lg border border-border p-3';
@@ -17,6 +17,15 @@ export default function Plan() {
   const [target, setTarget] = useState('');
   const [snapshot, setSnapshot] = useState<ReturnType<typeof parsePlan> | null>(null);
   const [openMonth, setOpenMonth] = useState('0');
+  const [attempted, setAttempted] = useState(false);
+  const invalid = (raw: string, rate = false, margin = false) =>
+    raw.trim() !== '' &&
+    decimal(raw, margin ? 94.99 : rate ? 99.99 : 100_000_000, !rate && !margin) === null;
+  const baseErrors = inputFields.some(([key]) => invalid(base[key], key === 'rate'));
+  const monthErrors = monthly.map((row) =>
+    inputFields.some(([key]) => invalid(row?.[key] ?? '', key === 'rate')),
+  );
+  const hasErrors = baseErrors || monthErrors.some(Boolean) || invalid(target, false, true);
   const monthIndex = Number(openMonth);
 
   return (
@@ -53,6 +62,13 @@ export default function Plan() {
         onChange={() => setSnapshot(null)}
         onSubmit={(event) => {
           event.preventDefault();
+          setAttempted(true);
+          if (hasErrors) {
+            setSnapshot(null);
+            const first = monthErrors.findIndex(Boolean);
+            if (first >= 0) setOpenMonth(String(first));
+            return;
+          }
           setSnapshot(parsePlan(regime, base, monthly, target));
         }}
       >
@@ -95,9 +111,18 @@ export default function Plan() {
             <input
               className={field}
               inputMode="decimal"
+              aria-invalid={attempted && invalid(target, false, true)}
+              aria-describedby={
+                attempted && invalid(target, false, true) ? 'target-error' : undefined
+              }
               value={target}
               onChange={(e) => setTarget(e.target.value)}
             />
+            {attempted && invalid(target, false, true) && (
+              <span id="target-error" role="alert">
+                Informe percentual entre 0 e 94,99, com até duas casas decimais.
+              </span>
+            )}
           </label>
           {inputFields.map(([key, label]) => (
             <label key={key}>
@@ -107,20 +132,30 @@ export default function Plan() {
                 className={field}
                 inputMode="decimal"
                 disabled={key === 'rate' && !regime}
+                aria-invalid={attempted && invalid(base[key], key === 'rate')}
+                aria-describedby={
+                  attempted && invalid(base[key], key === 'rate') ? `base-${key}-error` : undefined
+                }
                 value={base[key]}
                 onChange={(e) => setBase({ ...base, [key]: e.target.value })}
               />
+              {attempted && invalid(base[key], key === 'rate') && (
+                <span id={`base-${key}-error`} role="alert">
+                  {key === 'rate'
+                    ? 'Informe percentual entre 0 e 99,99, com até duas casas decimais.'
+                    : 'Valor inválido. Use 14132,26 ou 14.132,26; não use valores negativos.'}
+                </span>
+              )}
             </label>
           ))}
         </div>
         <p className="text-sm">
-          Use números sem separador de milhares (ex.: 15000,00). Preencha 0 só quando o valor for
-          realmente zero.
+          Use 15000,00 ou 15.000,00. Preencha 0 só quando o valor for realmente zero.
           {regime === 'das'
             ? ' Informe o percentual total para reserva já incluindo o que for recolhido no DAS. Não some IBS/CBS de novo.'
             : ' Peça à contabilidade um percentual total de reserva para o seu cenário, sem repetir tributos. Não use uma alíquota nominal isolada.'}
         </p>
-        <details>
+        <details open={attempted && monthErrors.some(Boolean) ? true : undefined}>
           <summary className="cursor-pointer font-semibold">
             Ajustar um mês com receita ou despesas diferentes
           </summary>
@@ -149,6 +184,14 @@ export default function Plan() {
                     className={field}
                     inputMode="decimal"
                     disabled={key === 'rate' && !regime}
+                    aria-invalid={
+                      attempted && invalid(monthly[monthIndex]?.[key] ?? '', key === 'rate')
+                    }
+                    aria-describedby={
+                      attempted && invalid(monthly[monthIndex]?.[key] ?? '', key === 'rate')
+                        ? `month-${key}-error`
+                        : undefined
+                    }
                     value={monthly[monthIndex]?.[key] ?? ''}
                     onChange={(e) => {
                       const value = e.target.value;
@@ -159,11 +202,21 @@ export default function Plan() {
                       });
                     }}
                   />
+                  {attempted && invalid(monthly[monthIndex]?.[key] ?? '', key === 'rate') && (
+                    <span id={`month-${key}-error`} role="alert">
+                      {key === 'rate'
+                        ? 'Informe percentual entre 0 e 99,99, com até duas casas decimais.'
+                        : 'Valor inválido. Use 14132,26 ou 14.132,26; não use valores negativos.'}
+                    </span>
+                  )}
                 </label>
               ))}
             </div>
           </div>
         </details>
+        {attempted && hasErrors && (
+          <p role="alert">Corrija os campos destacados antes de projetar.</p>
+        )}
         <button
           className="bg-brand-600 rounded-lg px-5 py-3 font-semibold text-white"
           type="submit"
