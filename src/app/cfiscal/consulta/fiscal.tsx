@@ -329,7 +329,14 @@ export default function Fiscal({
         <h1 className="text-brand-700 text-2xl font-bold">
           {company ? 'Consulta fiscal' : 'Acesso ao CFiscal'}
         </h1>
-        {!company && <p className="rounded-xl border bg-blue-50 p-4 text-sm">O CFiscal ajuda a consultar informações e simular cenários para conversar com sua contabilidade. Os resultados dependem dos dados e hipóteses informados e não constituem apuração ou declaração fiscal. Confira as conclusões antes de tomar decisões ou emitir notas.</p>}
+        {!company && (
+          <p className="rounded-xl border bg-blue-50 p-4 text-sm">
+            O CFiscal ajuda a consultar informações e simular cenários para conversar com sua
+            contabilidade. Os resultados dependem dos dados e hipóteses informados e não constituem
+            apuração ou declaração fiscal. Confira as conclusões antes de tomar decisões ou emitir
+            notas.
+          </p>
+        )}
         <fieldset disabled={busy} className="min-w-0 space-y-5 text-sm font-medium">
           <section className="border-border grid gap-4 rounded-2xl border bg-white p-5 shadow-sm sm:grid-cols-2 sm:items-center">
             <label>

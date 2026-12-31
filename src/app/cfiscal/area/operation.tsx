@@ -108,10 +108,10 @@ function Simple({ note, company }: { note: Note; company: string }) {
           <fieldset disabled={busy} className="space-y-3">
             <p>
               Base {money(note.base)}. O XML sozinho não determina as alíquotas. Peça à contadora
-              que consulte a Tabela de Alíquotas Efetivas do Simples Nacional do PGDAS para o CNPJ
-              e o período da nota e confirme os percentuais finais de CBS e IBS desta operação,
-              com duas casas decimais. Não use a alíquota total do Simples nem arredonde a tabela
-              por conta própria. Sem esses dados, você ainda pode consultar o diagnóstico da nota.
+              que consulte a Tabela de Alíquotas Efetivas do Simples Nacional do PGDAS para o CNPJ e
+              o período da nota e confirme os percentuais finais de CBS e IBS desta operação, com
+              duas casas decimais. Não use a alíquota total do Simples nem arredonde a tabela por
+              conta própria. Sem esses dados, você ainda pode consultar o diagnóstico da nota.
             </p>
             <label className="block">
               <input type="checkbox" name="confirmed" required /> Confirmo a data {note.date},
@@ -183,7 +183,8 @@ function Projection({ note, regime }: { note: Note; regime: string }) {
         )}
       </div>
       <p className="text-sm">
-        Vigência desta projeção de 01/03 a 31/12/2027. Janeiro e fevereiro exigem verificação própria.{' '}
+        Vigência desta projeção de 01/03 a 31/12/2027. Janeiro e fevereiro exigem verificação
+        própria.{' '}
         <a
           className="underline"
           href="https://legis.senado.gov.br/norma/44612226/publicacao/44616287"
@@ -433,14 +434,17 @@ export default function Operation({ company, regime }: { company: string; regime
                   )}
                   {missing.length > 0 && (
                     <p>
-                      Dados ausentes ou inválidos no XML — {missing.join(', ')}. Confirme com a contabilidade quais campos se aplicam à data da operação.
+                      Dados ausentes ou inválidos no XML — {missing.join(', ')}. Confirme com a
+                      contabilidade quais campos se aplicam à data da operação.
                     </p>
                   )}
                 </>
               )}
               {projection && gross !== null && (
                 <>
-                  <h2 className="text-xl font-semibold">Contribuição da operação antes de tributos e demais despesas</h2>
+                  <h2 className="text-xl font-semibold">
+                    Contribuição da operação antes de tributos e demais despesas
+                  </h2>
                   <p>
                     Preço menos custo direto de {money(cost)} ={' '}
                     <strong>{money(projection.balance)}</strong> por operação (
