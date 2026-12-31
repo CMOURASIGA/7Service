@@ -211,11 +211,16 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.setViewportSize({ width: 1280, height: 900 });
   for (const input of await page.locator('form input[name]').all()) await input.fill('1');
+  await page.locator('[name=moment]').fill('2027-02-28T12:00:00-03:00');
   await page.getByRole('button', { name: /Calcular sem/ }).click();
   await page.getByText(/Falha na consulta fiscal/).waitFor();
   await page.getByRole('button', { name: /Calcular sem/ }).click();
   await page.getByText(/CBS .*1,00.*IBS .*2,00/).waitFor();
   await page.getByText(/CALCULADO.*RTC menos XML.*0,70/).waitFor();
+  await page
+    .getByRole('status')
+    .getByText(/destaque de teste, sem incidência ou recolhimento/)
+    .waitFor();
   assert.equal(calculations, 2);
   licensed = false;
   await page.reload();
