@@ -30,7 +30,6 @@ export async function POST(req: Request) {
       .single();
     if (error || !order) throw Error('binding pending');
     if (
-      !order.identity_id ||
       !order.cnpj ||
       order.payment !== payment ||
       order.collector !== config.collector ||
@@ -53,7 +52,24 @@ export async function POST(req: Request) {
       event.action === 'order.processed' &&
       event.data.status === 'processed'
     ) {
-      await deliver(order.id, order.identity_id, order.cnpj, payment);
+      if (order.identity_id) {
+        await deliver(order.id, order.identity_id, order.cnpj, payment);
+      } else {
+        // Reconciliation is performed only after an independently verified order.
+        // A settled order remains inaccessible until a verified identity claims it.
+        const settled = await db
+          .from(ledger)
+          .update({ status: 'settled_unclaimed' })
+          .eq('id', order.id)
+          .eq('payment', payment)
+          .eq('collector', config.collector)
+          .eq('price_cents', order.price_cents)
+          .eq('status', 'pending')
+          .is('identity_id', null)
+          .select('id')
+          .maybeSingle();
+        if (settled.error || !settled.data) return new Response(null, { status: 503 });
+      }
     } else if (
       state === 'pending' &&
       event.action === 'order.processed' &&

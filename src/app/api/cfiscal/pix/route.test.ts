@@ -2,6 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { POST } from './route';
 const m = vi.hoisted(() => ({
   user: vi.fn(),
+  claim: vi.fn(),
   read: vi.fn(),
   remote: vi.fn(),
   provider: vi.fn(),
@@ -14,6 +15,7 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/cfiscal/pix', () => ({
   currentCustomer: m.user,
+  claimSettled: m.claim,
   mercado: m.provider,
   ledger: 'ledger',
   validCnpj: (v: string) => /^\d{14}$/.test(v),
@@ -355,4 +357,32 @@ it('requires an active session and the same paid pair for area access', async ()
   expect(await send(area)).toEqual({ status: 'ready', cnpj });
   for (const spy of [m.create, m.insert, m.update, m.seller, m.remote])
     expect(spy).not.toHaveBeenCalled();
+});
+
+it('claims a settled order only after the verified identity matches the email and CNPJ lookup', async () => {
+  m.read
+    .mockResolvedValueOnce({ data: null })
+    .mockResolvedValueOnce({ data: { id: 'settled', status: 'settled_unclaimed' } });
+  m.claim.mockResolvedValueOnce(true);
+  expect(await send({ action: 'check', check: true })).toEqual({ status: 'ready' });
+  expect(m.claim).toHaveBeenCalledExactlyOnceWith('settled');
+  expect(m.create).not.toHaveBeenCalled();
+  expect(m.insert).not.toHaveBeenCalled();
+});
+it('does not issue a second order for an unclaimed pending payment', async () => {
+  m.read
+    .mockResolvedValueOnce({ data: null })
+    .mockResolvedValueOnce({ data: { id: 'pending', status: 'pending' } });
+  expect(await send()).toEqual({ status: 'pending' });
+  expect(m.claim).not.toHaveBeenCalled();
+  expect(m.create).not.toHaveBeenCalled();
+  expect(m.insert).not.toHaveBeenCalled();
+});
+it('fails closed when a settled order cannot be claimed', async () => {
+  m.read
+    .mockResolvedValueOnce({ data: null })
+    .mockResolvedValueOnce({ data: { id: 'settled', status: 'settled_unclaimed' } });
+  m.claim.mockResolvedValueOnce(false);
+  expect((await request({ action: 'check' })).status).toBe(503);
+  expect(m.create).not.toHaveBeenCalled();
 });

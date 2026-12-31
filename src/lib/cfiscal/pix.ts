@@ -76,6 +76,13 @@ export async function currentCustomer() {
   return data;
 }
 
+export async function claimSettled(id: string): Promise<boolean> {
+  const client = (await createClient()) as unknown as SupabaseClient;
+  const { data, error } = await client.rpc('cfiscal_claim_settled_order', { p_order: id });
+  if (error) throw Error('claim');
+  return data === true;
+}
+
 export async function deliver(id: string, identityId: string, cnpj: string, payment: string) {
   const db = database();
   const paid = await db

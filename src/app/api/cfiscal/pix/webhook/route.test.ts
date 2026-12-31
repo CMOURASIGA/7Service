@@ -132,7 +132,7 @@ describe('Orders Pix', () => {
     expect(mock.deliver).toHaveBeenCalledExactlyOnceWith(ref, row.identity_id, row.cnpj, id);
   });
   it('rejects an unbound order', async () => {
-    mock.read.mockResolvedValue({ data: { ...row, identity_id: null } });
+    mock.read.mockResolvedValue({ data: { ...row, cnpj: null } });
     expect((await notify()).status).toBe(409);
     expect(mock.deliver).not.toHaveBeenCalled();
   });
@@ -241,6 +241,54 @@ describe('per-order price transition', () => {
       mock.read.mockResolvedValue({ data: { ...row, price_cents: price } });
       expect((await notify()).status).toBe(503);
     }
+    expect(mock.deliver).not.toHaveBeenCalled();
+  });
+});
+
+describe('unclaimed paid orders', () => {
+  const pending = { ...row, identity_id: null, price_cents: 1000 };
+  const remote = {
+    ...order,
+    total_amount: '10.00',
+    total_paid_amount: '10.00',
+    transactions: { payments: [{ ...payment, amount: '10.00', paid_amount: '10.00' }] },
+  };
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mock.read.mockResolvedValue({ data: pending });
+    mock.remote.mockResolvedValue(remote);
+  });
+  it('records confirmed payment without granting access or assigning identity', async () => {
+    const chain = { eq: vi.fn(), is: vi.fn(), select: vi.fn(), maybeSingle: vi.fn() };
+    chain.eq.mockReturnValue(chain);
+    chain.is.mockReturnValue(chain);
+    chain.select.mockReturnValue(chain);
+    chain.maybeSingle.mockResolvedValue({ data: { id: ref }, error: null });
+    mock.update.mockReturnValue(chain);
+    expect((await notify()).status).toBe(200);
+    expect(mock.update).toHaveBeenCalledExactlyOnceWith({ status: 'settled_unclaimed' });
+    expect(chain.eq).toHaveBeenCalledWith('price_cents', 1000);
+    expect(chain.eq).toHaveBeenCalledWith('status', 'pending');
+    expect(chain.is).toHaveBeenCalledWith('identity_id', null);
+    expect(mock.deliver).not.toHaveBeenCalled();
+  });
+  it('never settles based on event alone or an amount mismatch', async () => {
+    mock.remote
+      .mockResolvedValueOnce({
+        ...remote,
+        status: 'action_required',
+        status_detail: 'waiting_transfer',
+      })
+      .mockResolvedValueOnce(order);
+    expect((await notify()).status).toBe(503);
+    expect((await notify()).status).toBe(503);
+    expect(mock.update).not.toHaveBeenCalled();
+    expect(mock.deliver).not.toHaveBeenCalled();
+  });
+  it('acknowledges duplicate delivery after settlement without a second update', async () => {
+    mock.read.mockResolvedValue({ data: { ...pending, status: 'settled_unclaimed' } });
+    expect((await notify()).status).toBe(200);
+    expect(mock.update).not.toHaveBeenCalled();
     expect(mock.deliver).not.toHaveBeenCalled();
   });
 });

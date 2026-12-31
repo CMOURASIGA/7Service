@@ -1,7 +1,14 @@
 import { pixImage } from '@/lib/cfiscal/pix-image';
 import { createOrder, readOrder, copyCode } from '@/lib/cfiscal/pix-orders';
 import { rtcReady } from '@/lib/cfiscal/rtc-ready';
-import { currentCustomer, database, ledger, settings, validCnpj } from '@/lib/cfiscal/pix';
+import {
+  claimSettled,
+  currentCustomer,
+  database,
+  ledger,
+  settings,
+  validCnpj,
+} from '@/lib/cfiscal/pix';
 
 const reply = (status: string, code = 200, pix?: string, qr?: string) =>
   Response.json({ status, pix, qr }, { status: code, headers: { 'Cache-Control': 'no-store' } });
@@ -125,6 +132,25 @@ export async function POST(req: Request) {
     if (existing.error) throw Error('lookup');
     let order = existing.data;
     if (order?.status === 'paid') return reply('ready');
+    if (!order) {
+      // Email is taken from the verified session, never from an anonymous request.
+      const unclaimed = await db
+        .from(ledger)
+        .select('*')
+        .eq('email', customer.email.toLowerCase())
+        .eq('cnpj', cnpj)
+        .is('identity_id', null)
+        .neq('status', 'void')
+        .maybeSingle();
+      if (unclaimed.error) throw Error('lookup');
+      if (unclaimed.data?.status === 'settled_unclaimed') {
+        stage = 'claim';
+        if (!(await claimSettled(unclaimed.data.id))) return reply('unavailable', 503);
+        return reply('ready');
+      }
+      // Never create a second order while the verified customer's first order is pending.
+      if (unclaimed.data) return reply('pending');
+    }
     const mode = process.env.CFISCAL_PIX_SALES;
     if (mode === 'disabled' || mode === 'enabled') {
       console.warn('cfiscal.pix.sales_closed');
