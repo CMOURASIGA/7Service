@@ -30,7 +30,7 @@ export default function Plan() {
       </header>
       <aside className={panel} aria-label="Calendário e orientação">
         <h2 className="font-semibold">O que muda em 2027</h2>
-        <p>No Simples Nacional, janeiro e fevereiro seguem as regras e tabelas aplicadas em dezembro de 2026. As mudanças previstas pela Resolução CGSN nº 200/2026 começam em 1º de março. Confirme com sua contabilidade o recolhimento e o preenchimento da nota.</p>
+        <p>No Simples Nacional, as tabelas de tributação de dezembro de 2026 continuam em janeiro e fevereiro de 2027. Diversas mudanças passam a valer em 1º de março. O fim do regime de caixa tem orientações oficiais divergentes sobre a data. Confirme com a contabilidade como tratar o recebimento e a competência. Destaque na nota e recolhimento são assuntos distintos.</p>
         <a className="underline" href="https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/simples-nacional-mudancas-na-tributacao-decorrentes-da-reforma-tributaria-ficam-para-marco-de-2027">Leia a orientação da Receita Federal</a>
       </aside>
       <form
@@ -148,7 +148,11 @@ export default function Plan() {
       </form>
       {snapshot && (
         <section className={panel} aria-live="polite">
-          <h2 className="text-xl font-semibold">Seu cenário de 2027</h2>
+          <h2 className="text-xl font-semibold">Relatório do cenário de 2027</h2>
+          <p>Regime informado: {regime === 'das' ? 'Simples Nacional, IBS e CBS no DAS' : regime === 'hybrid' ? 'Simples Nacional, IBS e CBS fora do DAS' : regime === 'regular' ? 'Regime regular' : 'Não confirmado'}.</p>
+          <p>Receita mensal base: {base.revenue || 'Não informada'}; custos e despesas mensais: {base.costs || 'Não informados'}; folha mensal: {base.payroll || 'Não informada'}. Margem desejada: {target ? target + '%' : 'Não informada'}. As alterações mensais constam nos resultados abaixo.</p>
+          <p>Percentual de reserva informado por mês: {snapshot.rows.map((r) => r.month + ' ' + (r.rate === null ? 'não informado' : (r.rate / 100).toLocaleString('pt-BR') + '%')).join(' · ')}.</p>
+          <p>Valores preenchidos pelo usuário. O percentual é uma hipótese, não uma alíquota individual obtida pelo CFiscal.</p>
           <dl className="grid gap-3 md:grid-cols-2">
             <div>
               <dt>Receita no ano</dt>
@@ -239,8 +243,7 @@ export default function Plan() {
           <p>Este cenário é uma simulação baseada nos valores informados. Não é apuração, declaração nem garantia de resultado. Confirme os dados e as hipóteses com sua contabilidade.</p>
           <h3 className="font-semibold">O que levar à contabilidade</h3>
           <p>
-            Confirme o regime e a reserva por período, pergunte quais campos da nota mudam em 2027 e
-            quais documentos precisa guardar para as obrigações de 2028.
+            Confirme o regime e a reserva por período, inclusive se IBS e CBS já estão no DAS. Pergunte como tratar competência e recebimento, quais campos da nota se aplicam e quais documentos guardar. Separe gastos pessoais, investimentos e dívidas antes de chamar a sobra de lucro empresarial.
           </p>
         </section>
       )}

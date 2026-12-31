@@ -440,9 +440,9 @@ export default function Operation({ company, regime }: { company: string; regime
               )}
               {projection && gross !== null && (
                 <>
-                  <h2 className="text-xl font-semibold">Quanto sobra antes dos tributos?</h2>
+                  <h2 className="text-xl font-semibold">Contribuição da operação antes de tributos e demais despesas</h2>
                   <p>
-                    Preço menos custo de {money(cost)} ={' '}
+                    Preço menos custo direto de {money(cost)} ={' '}
                     <strong>{money(projection.balance)}</strong> por operação (
                     {projection.margin?.toFixed(1)}%).
                   </p>
