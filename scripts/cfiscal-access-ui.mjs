@@ -62,7 +62,7 @@ try {
   await page.getByLabel('E-mail').fill('synthetic@example.invalid');
   await page.getByLabel('CNPJ', { exact: true }).fill('0'.repeat(14));
   const check = page.getByRole('button', { name: 'Verificar acesso', exact: true });
-  const pix = page.getByText('Exibir Pix de R$ 15');
+  const pix = page.getByText('Exibir Pix', { exact: true });
   await check.click();
   await page.getByText(/não está habilitado/).waitFor();
   await check.click();

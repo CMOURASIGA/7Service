@@ -6,8 +6,8 @@ import { currentCustomer, database, ledger, settings, validCnpj } from '@/lib/cf
 const reply = (status: string, code = 200, pix?: string, qr?: string) =>
   Response.json({ status, pix, qr }, { status: code, headers: { 'Cache-Control': 'no-store' } });
 
-async function pendingPix(payment: string, reference: string) {
-  const remote = await readOrder(payment, reference);
+async function pendingPix(payment: string, reference: string, price: number) {
+  const remote = await readOrder(payment, reference, price);
   const pix = copyCode(remote);
   if (!pix) return reply('pending');
   return reply(
@@ -166,14 +166,14 @@ export async function POST(req: Request) {
       if (!order?.payment) return reply('eligible');
       if (input.action !== 'check' || input.check !== true) return reply('pending');
       stage = 'order_read';
-      return await pendingPix(order.payment, order.id);
+      return await pendingPix(order.payment, order.id, order.price_cents);
     }
 
     stage = 'order';
     if (!order) {
       const created = await db
         .from(ledger)
-        .insert({ email, cnpj, collector, identity_id: customer.id })
+        .insert({ email, cnpj, collector, identity_id: customer.id, price_cents: 1000 })
         .select('*')
         .single();
       if (created.error) throw Error('reserve');
@@ -181,7 +181,7 @@ export async function POST(req: Request) {
     }
     if (order.identity_id !== customer.id || order.collector !== collector)
       throw Error('collector');
-    const remoteId = order.payment ?? (await createOrder(order.id, email));
+    const remoteId = order.payment ?? (await createOrder(order.id, email, order.price_cents));
     if (!order.payment) {
       const bound = await db
         .from(ledger)
@@ -193,7 +193,7 @@ export async function POST(req: Request) {
         .single();
       if (bound.error) throw Error('bind');
     }
-    return await pendingPix(remoteId, order.id);
+    return await pendingPix(remoteId, order.id, order.price_cents);
   } catch {
     console.warn('cfiscal.pix.' + stage);
     return reply('unavailable', 503);

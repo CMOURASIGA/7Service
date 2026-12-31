@@ -24,7 +24,7 @@ export async function POST(req: Request) {
     const db = database();
     const { data: order, error } = await db
       .from(ledger)
-      .select('id,identity_id,cnpj,status,payment,collector')
+      .select('id,identity_id,cnpj,status,payment,collector,price_cents')
       .eq('payment', payment)
       .eq('collector', config.collector)
       .single();
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
       event.data.external_reference !== order.id
     )
       return new Response(null, { status: 409 });
-    const remote = await readOrder(payment, order.id);
+    const remote = await readOrder(payment, order.id, order.price_cents);
     const state = decision(remote);
     const reversal =
       /^(?:order\.)?(?:canceled|failed|expired|refunded|charged_back|partially_refunded|cancelled)$/.test(

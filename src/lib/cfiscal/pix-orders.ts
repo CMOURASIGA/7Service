@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import { mercado, settings } from './pix';
 
-const amount = z.string().regex(/^15(?:\.0{1,2})?$/);
+const amount = z.string().regex(/^(?:10|15)(?:\.0{1,2})?$/);
+const validPrice = (value: unknown): value is 1000 | 1500 => value === 1000 || value === 1500;
+const matches = (value: unknown, cents: number) =>
+  amount.safeParse(value).success && Number(value) * 100 === cents;
 const account = z.union([z.string(), z.number().int()]).transform(String);
 const id = z.string().regex(/^ORD(?!TST)[A-Z0-9]{10,100}$/);
 const payment = z.object({
@@ -39,25 +42,30 @@ const schema = z.object({
   }),
 });
 export type Order = z.infer<typeof schema>;
-export async function createOrder(reference: string, email: string) {
+export async function createOrder(reference: string, email: string, price: number) {
+  if (!validPrice(price)) throw Error('price');
+  const value = (price / 100).toFixed(2);
   const created = await mercado('/v1/orders', reference, {
     type: 'online',
     processing_mode: 'automatic',
     external_reference: reference,
-    total_amount: '15.00',
+    total_amount: value,
     payer: { email },
     transactions: {
-      payments: [{ amount: '15.00', payment_method: { id: 'pix', type: 'bank_transfer' } }],
+      payments: [{ amount: value, payment_method: { id: 'pix', type: 'bank_transfer' } }],
     },
   });
-  if (created.external_reference !== reference || !amount.safeParse(created.total_amount).success)
+  if (created.external_reference !== reference || !matches(created.total_amount, price))
     throw Error('creation');
   return id.parse(created.id);
 }
-export async function readOrder(orderId: string, reference: string) {
+export async function readOrder(orderId: string, reference: string, price: number) {
+  if (!validPrice(price)) throw Error('price');
   const o = schema.parse(await mercado('/v1/orders/' + id.parse(orderId)));
   const config = settings();
   if (
+    !matches(o.total_amount, price) ||
+    (o.transactions.payments?.some((payment) => !matches(payment.amount, price)) ?? false) ||
     o.id !== orderId ||
     o.external_reference !== reference ||
     o.user_id !== config.collector ||
@@ -90,8 +98,8 @@ export function decision(o: Order) {
     o.status_detail === 'accredited' &&
     p?.status === 'processed' &&
     p.status_detail === 'accredited' &&
-    amount.safeParse(o.total_paid_amount).success &&
-    amount.safeParse(p.paid_amount).success
+    matches(o.total_paid_amount, Number(o.total_amount) * 100) &&
+    matches(p.paid_amount, Number(o.total_amount) * 100)
   )
     return 'paid';
   return 'pending';

@@ -113,8 +113,14 @@ it('requires readiness and explicit purchase before binding', async () => {
   expect((await send()).status).toBe('warming');
   expect(m.insert).not.toHaveBeenCalled();
   expect((await send()).pix).toBe('synthetic');
-  expect(m.insert).toHaveBeenCalledWith({ email, cnpj, identity_id: pilotId, collector: '42' });
-  expect(m.create).toHaveBeenCalledExactlyOnceWith('local', email);
+  expect(m.insert).toHaveBeenCalledWith({
+    email,
+    cnpj,
+    identity_id: pilotId,
+    collector: '42',
+    price_cents: 1000,
+  });
+  expect(m.create).toHaveBeenCalledExactlyOnceWith('local', email, 1000);
 });
 it('resumes only the same pending order', async () => {
   const row = { status: 'pending', cnpj, email, collector: '42', payment: 'synthetic' };
@@ -257,6 +263,7 @@ it.each([
     identity_id: pilotId,
     id: '00000000-0000-4000-8000-000000000002',
     collector: '42',
+    price_cents: 1500,
     payment: 'ORD0000000000001',
   };
   m.read.mockResolvedValue({ data: row });

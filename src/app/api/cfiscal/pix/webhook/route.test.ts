@@ -36,6 +36,7 @@ const row = {
   status: 'pending',
   payment: id,
   collector: '42',
+  price_cents: 1500,
 };
 const payment = {
   id: 'PAY01HRYFXQ53Q3JPEC48MYWMR0TE',
@@ -90,7 +91,7 @@ describe('Orders Pix', () => {
   });
   it('POST uses the same local UUID for idempotency and reconciliation', async () => {
     mock.remote.mockResolvedValue({ id, external_reference: ref, total_amount: '15.00' });
-    expect(await createOrder(ref, row.email)).toBe(id);
+    expect(await createOrder(ref, row.email, 1500)).toBe(id);
     expect(mock.remote).toHaveBeenCalledWith('/v1/orders', ref, {
       type: 'online',
       processing_mode: 'automatic',
@@ -119,7 +120,7 @@ describe('Orders Pix', () => {
         ],
       },
     });
-    expect(copyCode(await readOrder(id, ref))).toBe('synthetic');
+    expect(copyCode(await readOrder(id, ref, 1500))).toBe('synthetic');
     expect((await notify()).status).toBe(503);
     expect(mock.deliver).not.toHaveBeenCalled();
   });
@@ -194,6 +195,52 @@ describe('Orders Pix', () => {
     mock.remote.mockResolvedValue({ ...order, status: 'failed', status_detail: 'expired' });
     expect((await notify({ action: 'failed' })).status).toBe(200);
     expect(mock.update).toHaveBeenCalledWith({ status: 'void' });
+    expect(mock.deliver).not.toHaveBeenCalled();
+  });
+});
+
+describe('per-order price transition', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mock.update.mockReturnValue({ eq: () => ({ error: null }) });
+  });
+  it('creates a new R$10 order with the same idempotency reference', async () => {
+    mock.remote.mockResolvedValue({ id, external_reference: ref, total_amount: '10.00' });
+    expect(await createOrder(ref, row.email, 1000)).toBe(id);
+    expect(mock.remote).toHaveBeenCalledWith(
+      '/v1/orders',
+      ref,
+      expect.objectContaining({ total_amount: '10.00' }),
+    );
+  });
+  it('settles only a R$10 provider payment bound to a R$10 ledger row', async () => {
+    mock.read.mockResolvedValue({ data: { ...row, price_cents: 1000 } });
+    mock.remote.mockResolvedValue({
+      ...order,
+      total_amount: '10.00',
+      total_paid_amount: '10.00',
+      transactions: { payments: [{ ...payment, amount: '10.00', paid_amount: '10.00' }] },
+    });
+    expect((await notify()).status).toBe(200);
+    expect(mock.deliver).toHaveBeenCalledExactlyOnceWith(ref, row.identity_id, row.cnpj, id);
+  });
+  it('rejects R$10 payment against a legacy R$15 order', async () => {
+    mock.read.mockResolvedValue({ data: row });
+    mock.remote.mockResolvedValue({
+      ...order,
+      total_amount: '10.00',
+      total_paid_amount: '10.00',
+      transactions: { payments: [{ ...payment, amount: '10.00', paid_amount: '10.00' }] },
+    });
+    expect((await notify()).status).toBe(503);
+    expect(mock.deliver).not.toHaveBeenCalled();
+  });
+  it('rejects a R$15 payment against a R$10 order and missing price', async () => {
+    mock.remote.mockResolvedValue(order);
+    for (const price of [1000, null, undefined]) {
+      mock.read.mockResolvedValue({ data: { ...row, price_cents: price } });
+      expect((await notify()).status).toBe(503);
+    }
     expect(mock.deliver).not.toHaveBeenCalled();
   });
 });

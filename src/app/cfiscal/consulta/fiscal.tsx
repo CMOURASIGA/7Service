@@ -458,7 +458,7 @@ export default function Fiscal({
             <section className="border-border space-y-4 rounded-2xl border bg-white p-5 shadow-sm sm:p-6">
               <h2 className="text-brand-700 text-lg font-semibold">Identificação</h2>
               <p className="text-muted font-normal">
-                R$ 15 por novo CNPJ. A verificação de acesso é gratuita.
+                R$ 10 por novo CNPJ. A verificação de acesso é gratuita.
               </p>
               <form onSubmit={submit('check')} className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
@@ -497,7 +497,7 @@ export default function Fiscal({
                           className={button}
                           aria-describedby="pix-espera"
                         >
-                          Pix de R$ 15 em espera
+                          Pix em espera
                         </button>
                         <p role="status" id="pix-espera" className="text-muted font-normal">
                           {phase === 'failed' || phase === 'slow'
@@ -511,7 +511,7 @@ export default function Fiscal({
                     )}
                     {canBuy && (
                       <button type="button" onClick={() => run('buy')} className={button}>
-                        Exibir Pix de R$ 15
+                        Exibir Pix
                       </button>
                     )}
                     <button type="submit" className={canBuy ? 'text-brand-600 underline' : button}>
@@ -535,7 +535,7 @@ export default function Fiscal({
                     width={256}
                     height={256}
                     className="mx-auto h-auto max-w-full bg-white"
-                    alt="QR Code do Pix de R$ 15"
+                    alt="QR Code do Pix"
                     onError={() => setQr('')}
                   />
                   <figcaption className="text-muted">
