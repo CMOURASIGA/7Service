@@ -30,7 +30,7 @@ export default function Plan() {
       </header>
       <aside className={panel} aria-label="Calendário e orientação">
         <h2 className="font-semibold">O que muda em 2027</h2>
-        <p>No Simples Nacional, as tabelas de tributação de dezembro de 2026 continuam em janeiro e fevereiro de 2027. Diversas mudanças passam a valer em 1º de março. O fim do regime de caixa tem orientações oficiais divergentes sobre a data. Confirme com a contabilidade como tratar o recebimento e a competência. Destaque na nota e recolhimento são assuntos distintos.</p>
+        <p>No Simples Nacional, as tabelas de tributação de dezembro de 2026 continuam em janeiro e fevereiro de 2027. Diversas mudanças passam a valer em 1º de março. O regime de caixa no Simples termina em 1º de janeiro de 2027. O adiamento para março das mudanças de IBS e CBS, inclusive para quem optou pelo regime regular desses tributos, não altera essa data. Confirme com a contabilidade como tratar sua competência e seus recebimentos. Destaque na nota e recolhimento são assuntos distintos.</p>
         <a className="underline" href="https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/simples-nacional-mudancas-na-tributacao-decorrentes-da-reforma-tributaria-ficam-para-marco-de-2027">Leia a orientação da Receita Federal</a>
       </aside>
       <form

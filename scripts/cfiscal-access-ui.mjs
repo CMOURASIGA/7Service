@@ -82,6 +82,8 @@ try {
   assert.equal(await page.locator('textarea').count(), 0);
   await page.getByRole('button', { name: 'Acessar CFiscal' }).click();
   await page.getByRole('heading', { name: 'Planejar 2027' }).waitFor();
+  await page.getByText(/O regime de caixa no Simples termina em 1º de janeiro de 2027/).waitFor();
+  assert.equal(await page.getByText(/orientações oficiais divergentes/).count(), 0);
   const buysBeforePlanning = buys;
   await page.getByLabel('Receita projetada por mês (R$)').fill('20000');
   await page.getByLabel('Custos e despesas sem folha e tributos por mês (R$)').fill('8000');
@@ -117,11 +119,11 @@ try {
   const service = xml
     .replace(
       '<IBSCBS>',
-      '<DPS><infDPS><dCompet>2027-01-15</dCompet><prest><regTrib><opSimpNac>1</opSimpNac><regEspTrib>0</regEspTrib></regTrib></prest><serv><cServ><cNBS>115025000</cNBS></cServ></serv><IBSCBS><valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores></IBSCBS></infDPS></DPS><IBSCBS>',
+      '<DPS><infDPS><dCompet>2027-03-15</dCompet><prest><regTrib><opSimpNac>1</opSimpNac><regEspTrib>0</regEspTrib></regTrib></prest><serv><cServ><cNBS>115025000</cNBS></cServ></serv><IBSCBS><valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores></IBSCBS></infDPS></DPS><IBSCBS>',
     )
     .replace('100.00', '200.00');
   const sn = service
-    .replace('2027-01-15', '2027-03-15')
+    .replace('2027-03-15', '2027-03-15')
     .replace('200.00', '10000.00')
     .replace(
       '<opSimpNac>1</opSimpNac>',
@@ -139,13 +141,16 @@ try {
   await page.getByText('Calcular no Simples').click();
   await page.getByText(/RTC Simples.*239,00.*3,00.*242,00/).waitFor();
   await page.getByText('Outra operação').click();
+  await upload(service.replace('2027-03-15', '2027-02-28'));
+  await page.getByText(/Projeção automática indisponível/).waitFor();
+  await page.getByText('Outra operação').click();
   await upload(service);
   await page.getByText(/Sem confirmação/).waitFor();
   await page.getByRole('checkbox').check();
   await page.getByText(/Simulação local.*20,80.*0,20/).waitFor();
   assert.equal(calculations, 0);
   await page.getByText('Outra operação').click();
-  await upload(service.replace('2027-01-15', '2028-01-15'));
+  await upload(service.replace('2027-03-15', '2028-01-15'));
   await page.getByText(/Projeção automática indisponível/).waitFor();
   assert.equal(await page.getByRole('checkbox').count(), 0);
   await page.getByText('Outra operação').click();
