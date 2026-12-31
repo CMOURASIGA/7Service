@@ -219,6 +219,8 @@ export default function Fiscal({
           );
         const result = await res.json();
         const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+        const operationDate = String(submitted?.date ?? submitted?.moment ?? '').slice(0, 10);
+        const transition = operationDate >= '2027-01-01' && operationDate <= '2027-02-28';
         return setMessage(
           'RTC · CALCULADO · ' +
             (motor === 'regular' ? 'Regime geral' : 'Simples Nacional') +
@@ -228,6 +230,9 @@ export default function Fiscal({
             money.format(result.cbs) +
             ' • IBS ' +
             money.format(result.ibs) +
+            (transition
+              ? ' · Até 28/02/2027, destaque de teste, sem incidência ou recolhimento de IBS e CBS nesse período. Simples sem opção pelo regime regular desses tributos não precisa destacá-los até essa data.'
+              : '') +
             (source
               ? ' · Diferença RTC menos XML para os parâmetros informados — ' +
                 (['cbs', 'ibs'] as const)

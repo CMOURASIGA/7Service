@@ -36,7 +36,10 @@ export default function Plan() {
           Simples termina em 1º de janeiro de 2027. O adiamento para março das mudanças de IBS e
           CBS, inclusive para quem optou pelo regime regular desses tributos, não altera essa data.
           Confirme com a contabilidade como tratar sua competência e seus recebimentos. Destaque na
-          nota e recolhimento são assuntos distintos.
+          nota e recolhimento são assuntos distintos. Até 28/02/2027, o destaque documental de IBS e
+          CBS é teste e não gera incidência ou recolhimento desses tributos nesse período. O Simples
+          Nacional sem opção pelo regime regular de IBS e CBS não é obrigado a destacá-los até essa
+          data. Confirme as regras da sua nota com a contabilidade.
         </p>
         <a
           className="underline"
@@ -302,6 +305,12 @@ export default function Plan() {
           <p>
             Este cenário é uma simulação baseada nos valores informados. Não é apuração, declaração
             nem garantia de resultado. Confirme os dados e as hipóteses com sua contabilidade.
+          </p>
+          <p>
+            Até 28/02/2027, o destaque de IBS e CBS na nota é teste, sem incidência ou recolhimento
+            desses tributos nesse período. O Simples sem opção pelo regime regular de IBS e CBS não
+            precisa destacá-los até essa data. A reserva financeira acima usa apenas os percentuais
+            informados e não adiciona automaticamente o destaque da nota.
           </p>
           <h3 className="font-semibold">O que levar à contabilidade</h3>
           <p>

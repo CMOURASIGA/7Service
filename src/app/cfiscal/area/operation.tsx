@@ -406,6 +406,14 @@ export default function Operation({ company, regime }: { company: string; regime
               <strong className="text-brand-700 text-3xl">{money(gross)}</strong>
               {note && (
                 <>
+                  {note.date >= '2027-01-01' && note.date <= '2027-02-28' && (
+                    <p>
+                      Até 28/02/2027, o destaque documental de IBS e CBS é teste e não gera
+                      incidência ou recolhimento desses tributos nesse período. O Simples sem opção
+                      pelo regime regular de IBS e CBS não é obrigado a destacá-los até essa data.
+                      Confirme com a contabilidade.
+                    </p>
+                  )}
                   <h2 className="text-xl font-semibold">
                     {delta === null
                       ? 'IBS sem dados para conferência'

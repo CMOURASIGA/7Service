@@ -83,6 +83,7 @@ try {
   await page.getByRole('button', { name: 'Acessar CFiscal' }).click();
   await page.getByRole('heading', { name: 'Planejar 2027' }).waitFor();
   await page.getByText(/O regime de caixa no Simples termina em 1º de janeiro de 2027/).waitFor();
+  await page.getByText(/o destaque documental de IBS e CBS é teste/).waitFor();
   assert.equal(await page.getByText(/orientações oficiais divergentes/).count(), 0);
   const buysBeforePlanning = buys;
   await page.getByLabel('Receita projetada por mês (R$)').fill('20000');
@@ -94,6 +95,7 @@ try {
   await page.getByLabel('Percentual total para reserva tributária (%)', { exact: true }).fill('10');
   await page.getByRole('button', { name: 'Projetar 2027' }).click();
   await page.getByText('Total para reservar').waitFor();
+  await page.getByText(/A reserva financeira acima usa apenas os percentuais informados/).waitFor();
   assert.match(await page.getByText('Total para reservar').locator('..').innerText(), /24\.000,00/);
   assert.equal(buys, buysBeforePlanning);
   const openNote = () => page.getByRole('button', { name: 'Conferir nota ou XML' }).click();
@@ -142,6 +144,10 @@ try {
   await page.getByText(/RTC Simples.*239,00.*3,00.*242,00/).waitFor();
   await page.getByText('Outra operação').click();
   await upload(service.replace('2027-03-15', '2027-02-28'));
+  await page
+    .getByRole('main')
+    .getByText(/o destaque documental de IBS e CBS é teste/)
+    .waitFor();
   await page.getByText(/Projeção automática indisponível/).waitFor();
   await page.getByText('Outra operação').click();
   await upload(service);
