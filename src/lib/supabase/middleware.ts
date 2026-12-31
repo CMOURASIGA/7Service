@@ -47,9 +47,9 @@ export async function updateSession(request: NextRequest) {
     if (request.method === 'GET' && path === '/cfiscal')
       return NextResponse.redirect(new URL('/cfiscal/consulta', request.url));
     if (
-      (request.method === 'GET' && (path === '/cfiscal/consulta' || path === '/cfiscal/area')) ||
+      (request.method === 'GET' && (path === '/cfiscal/consulta' || path === '/cfiscal/area' || path === '/cfiscal/cadastro')) ||
       (request.method === 'POST' &&
-        (path === '/api/cfiscal/pix' || path === '/api/cfiscal/pix/webhook'))
+        (path === '/api/cfiscal/pix' || path === '/api/cfiscal/pix/webhook' || path === '/api/cfiscal/guest'))
     )
       return response;
   }

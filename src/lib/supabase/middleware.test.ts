@@ -78,6 +78,17 @@ describe('authentication middleware HTTP contract', () => {
     expect(await response.json()).toEqual({ error: 'Sessão necessária' });
   });
 
+  it('lets only the exact guest entry and POST reach their own closed gate', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production'); vi.stubEnv('CFISCAL_ORIGIN', 'https://7service.example.test');
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
+    try {
+      expect((await updateSession(new NextRequest('https://7service.example.test/cfiscal/cadastro'))).status).toBe(200);
+      expect((await updateSession(new NextRequest('https://7service.example.test/api/cfiscal/guest', { method: 'POST' }))).status).toBe(200);
+      expect((await updateSession(new NextRequest('https://7service.example.test/api/cfiscal/guest'))).status).toBe(401);
+      expect((await updateSession(new NextRequest('https://7service.example.test/cfiscal/cadastro/private'))).status).toBe(307);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it('redirects unauthenticated private pages to login', async () => {
     mocks.getUser.mockResolvedValue({ data: { user: null } });
     const response = await updateSession(new NextRequest('https://7service.example.test/clientes'));
