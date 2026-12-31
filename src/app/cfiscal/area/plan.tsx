@@ -28,6 +28,11 @@ export default function Plan() {
           precisa de nota ou XML para começar.
         </p>
       </header>
+      <aside className={panel} aria-label="Calendário e orientação">
+        <h2 className="font-semibold">O que muda em 2027</h2>
+        <p>No Simples Nacional, janeiro e fevereiro seguem as regras e tabelas aplicadas em dezembro de 2026. As mudanças previstas pela Resolução CGSN nº 200/2026 começam em 1º de março. Confirme com sua contabilidade o recolhimento e o preenchimento da nota.</p>
+        <a className="underline" href="https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/simples-nacional-mudancas-na-tributacao-decorrentes-da-reforma-tributaria-ficam-para-marco-de-2027">Leia a orientação da Receita Federal</a>
+      </aside>
       <form
         className={panel}
         onChange={() => setSnapshot(null)}
@@ -37,6 +42,11 @@ export default function Plan() {
         }}
       >
         <h2 className="text-xl font-semibold">Dados do seu cenário</h2>
+        <details className="rounded-lg bg-blue-50 p-4"><summary className="cursor-pointer font-semibold">Ajuda para preencher</summary>
+          <p>Receita é o faturamento mensal previsto. Informe custos e despesas sem repetir folha ou tributos. Folha inclui salários e encargos; use zero apenas se não houver.</p>
+          <p>A reserva é uma hipótese para todos os tributos, confirmada com a contabilidade. Não acrescente IBS e CBS novamente se já estiverem no DAS. A margem desejada é opcional.</p>
+          <p>Separe despesas pessoais, investimentos e parcelas de dívidas ao avaliar a margem da empresa. Esses pagamentos podem ser relevantes para planejar seu caixa.</p>
+        </details>
         <div className="grid gap-4 md:grid-cols-2">
           <label>
             Regime previsto para a projeção
@@ -225,6 +235,8 @@ export default function Plan() {
             Faturamento-alvo: receita mensal necessária para cobrir custos, reserva e a margem
             desejada. Revise preço e volume de vendas juntos.
           </p>
+          <button type="button" className="rounded-lg bg-brand-600 px-5 py-3 text-white print:hidden" onClick={() => window.print()}>Imprimir ou salvar relatório em PDF</button>
+          <p>Este cenário é uma simulação baseada nos valores informados. Não é apuração, declaração nem garantia de resultado. Confirme os dados e as hipóteses com sua contabilidade.</p>
           <h3 className="font-semibold">O que levar à contabilidade</h3>
           <p>
             Confirme o regime e a reserva por período, pergunte quais campos da nota mudam em 2027 e

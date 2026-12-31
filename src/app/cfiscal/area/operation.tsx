@@ -183,7 +183,7 @@ function Projection({ note, regime }: { note: Note; regime: string }) {
         )}
       </div>
       <p className="text-sm">
-        Vigência desta projeção de 01/01 a 31/12/2027.{' '}
+        Vigência desta projeção de 01/03 a 31/12/2027. Janeiro e fevereiro exigem verificação própria.{' '}
         <a
           className="underline"
           href="https://legis.senado.gov.br/norma/44612226/publicacao/44616287"
@@ -433,8 +433,7 @@ export default function Operation({ company, regime }: { company: string; regime
                   )}
                   {missing.length > 0 && (
                     <p>
-                      Dados ausentes ou inválidos no XML — {missing.join(', ')}. Peça a versão
-                      completa ao emissor e confirme quais campos se aplicam.
+                      Dados ausentes ou inválidos no XML — {missing.join(', ')}. Confirme com a contabilidade quais campos se aplicam à data da operação.
                     </p>
                   )}
                 </>

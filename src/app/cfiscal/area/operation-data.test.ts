@@ -20,7 +20,7 @@ it('separates financial exposure from tax', () => {
 });
 import { standard2027 } from './operation-data';
 const n = {
-  date: '2027-01-15',
+  date: '2027-03-15',
   base: 20000,
   simpleOption: '1',
   special: '0',
@@ -37,6 +37,8 @@ it('matches RTC simulated full taxation and rounds components separately', () =>
   expect(standard2027(n, 'simples', true)).toBeNull();
 });
 it.each([
+  { date: '2027-01-01' },
+  { date: '2027-02-28' },
   { date: '2028-01-01' },
   { date: '2026-12-31' },
   { date: '2027-02-29' },

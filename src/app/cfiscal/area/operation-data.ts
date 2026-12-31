@@ -90,6 +90,7 @@ export function standard2027(
     n.classification !== '000001' ||
     n.nbs !== '115025000' ||
     !/^2027-\d\d-\d\d$/.test(n.date) ||
+    n.date < '2027-03-01' ||
     !Number.isFinite(Date.parse(n.date)) ||
     new Date(n.date).toISOString().slice(0, 10) !== n.date ||
     !n.base ||
@@ -122,6 +123,7 @@ export function eligibleSimple(n: ReturnType<typeof readNote>) {
     n.classification === '000001' &&
     !!n.base &&
     /^2027-\d\d-\d\d$/.test(n.date) &&
+    n.date >= '2027-03-01' &&
     Number.isFinite(Date.parse(n.date)) &&
     new Date(n.date).toISOString().slice(0, 10) === n.date
   );
