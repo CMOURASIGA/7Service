@@ -271,7 +271,9 @@ export default function Fiscal({
         setEligible(false);
         setPix('');
         setLogin(true);
-        return setMessage('Entre com sua conta Access para verificar o CNPJ.');
+        return setMessage(
+          'Entre com a conta vinculada ao CNPJ para verificar o acesso. Se ainda não tiver conta, clique em Criar primeiro acesso.',
+        );
       }
       if (data.status === 'eligible') return setMessage('CNPJ autorizado para compra pelo piloto.');
       if (res.status === 403 && data.status === 'inactive')
@@ -291,7 +293,7 @@ export default function Fiscal({
           : data.status === 'invalid'
             ? 'Confira o e-mail e o CNPJ.'
             : data.status === 'account'
-              ? 'Use o e-mail da sessão ativa.'
+              ? 'O e-mail informado é diferente da conta conectada. Entre com a conta correta ou, se ainda não tiver conta, abra uma janela anônima e clique em Criar primeiro acesso.'
               : 'Serviço temporariamente indisponível.',
       );
     } catch {
