@@ -2,6 +2,8 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { POST } from './route';
 const m = vi.hoisted(() => ({
   release: vi.fn(),
+  match: vi.fn(),
+  customer: vi.fn(),
   reserve: vi.fn(),
   read: vi.fn(),
   gt: vi.fn(),
@@ -27,9 +29,13 @@ vi.mock('@/lib/supabase/server', () => ({
     auth: { signInWithOtp: m.otp, getUser: m.getUser },
   }),
 }));
-vi.mock('@/lib/cfiscal/guest-gate', () => ({ guestSalesReleased: m.release }));
+vi.mock('@/lib/cfiscal/guest-gate', () => ({
+  guestSalesReleased: m.release,
+  pilotGuestMatches: m.match,
+}));
 vi.mock('@/lib/cfiscal/pix', () => ({
   ledger: 'ledger',
+  currentCustomer: m.customer,
   validCnpj: (v: string) => /^\d{14}$/.test(v),
   settings: () => ({ collector: '42', token: 'synthetic', origin: 'https://example.invalid' }),
   database: () => ({
@@ -87,7 +93,11 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv('VERCEL_ENV', 'production');
   vi.stubEnv('CFISCAL_ORIGIN', origin);
-  vi.stubEnv('CFISCAL_PIX_SALES', 'enabled');
+  vi.stubEnv('CFISCAL_PIX_SALES', 'pilot');
+  vi.stubEnv('CFISCAL_PILOT_IDENTITY_ID', '00000000-0000-4000-8000-000000000001');
+  vi.stubEnv('CFISCAL_GUEST_PILOT_CNPJ', fields.cnpj);
+  m.customer.mockResolvedValue({ id: '00000000-0000-4000-8000-000000000001' });
+  m.match.mockReturnValue(true);
   m.release.mockReturnValue(true);
   m.reserve.mockImplementation((fn: string) => ({
     data:
@@ -309,4 +319,21 @@ it('when sales are disabled, blocks reservation and creation while preserving ex
   expect((await (await send({ action: 'recover', cnpj: fields.cnpj })).json()).status).toBe(
     'recovered',
   );
+});
+
+it('requires the verified operator and configured pair before reserving', async () => {
+  m.customer.mockResolvedValueOnce(null);
+  expect((await send({ action: 'start', ...fields })).status).toBe(403);
+  expect(m.reserve).not.toHaveBeenCalled();
+  m.match.mockReturnValueOnce(false);
+  expect((await send({ action: 'start', ...fields })).status).toBe(403);
+  expect(m.reserve).not.toHaveBeenCalled();
+});
+it('requires operator again before creating a Pix for an existing reservation', async () => {
+  m.customer.mockResolvedValueOnce(null);
+  expect(
+    (await send({ action: 'buy', motor: 'regular' }, '__Host-cfiscal-guest=' + 'a'.repeat(43)))
+      .status,
+  ).toBe(403);
+  expect(m.create).not.toHaveBeenCalled();
 });

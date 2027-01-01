@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomBytes } from 'node:crypto';
 import { after, NextResponse } from 'next/server';
-import { guestSalesReleased } from '@/lib/cfiscal/guest-gate';
-import { database, ledger, settings, validCnpj } from '@/lib/cfiscal/pix';
+import { guestSalesReleased, pilotGuestMatches } from '@/lib/cfiscal/guest-gate';
+import { currentCustomer, database, ledger, settings, validCnpj } from '@/lib/cfiscal/pix';
 import { createOrder, readOrder, copyCode, decision } from '@/lib/cfiscal/pix-orders';
 import { pixImage } from '@/lib/cfiscal/pix-image';
 import { rtcReady } from '@/lib/cfiscal/rtc-ready';
@@ -34,7 +34,12 @@ export async function POST(req: Request) {
     if (input.action === 'recovery_email') {
       const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
       const cnpj = typeof input.cnpj === 'string' ? input.cnpj.replace(/[./ -]/g, '') : '';
-      if (email.length > 254 || !/^[^\s@*]+@[^\s@]+\.[^\s@]+$/.test(email) || !validCnpj(cnpj))
+      if (
+        email.length > 254 ||
+        !/^[^\s@*]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        !validCnpj(cnpj) ||
+        !pilotGuestMatches(email, cnpj)
+      )
         return reply('invalid', 400);
       const attempt = await db.rpc('cfiscal_begin_guest_recovery', {
         p_email: email,
@@ -56,7 +61,8 @@ export async function POST(req: Request) {
     }
     if (input.action === 'recover') {
       const cnpj = typeof input.cnpj === 'string' ? input.cnpj.replace(/[./ -]/g, '') : '';
-      if (!validCnpj(cnpj)) return reply('invalid', 400);
+      if (!validCnpj(cnpj) || cnpj !== process.env.CFISCAL_GUEST_PILOT_CNPJ)
+        return reply('invalid', 400);
       const secret = randomBytes(32).toString('base64url');
       const auth = await createClient();
       const verified = await auth.auth.getUser();
@@ -78,7 +84,7 @@ export async function POST(req: Request) {
       return response;
     }
     if (input.action === 'start') {
-      if (process.env.CFISCAL_PIX_SALES !== 'enabled') return reply('closed', 403);
+      if (process.env.CFISCAL_PIX_SALES !== 'pilot') return reply('closed', 403);
       if (
         req.headers
           .get('cookie')
@@ -101,6 +107,9 @@ export async function POST(req: Request) {
         !validCnpj(cnpj)
       )
         return reply('invalid', 400);
+      const operator = await currentCustomer();
+      if (operator?.id !== process.env.CFISCAL_PILOT_IDENTITY_ID || !pilotGuestMatches(email, cnpj))
+        return reply('unavailable', 403);
       const secret = randomBytes(32).toString('base64url');
       const { data: orderId, error } = await db.rpc('cfiscal_reserve_guest_order', {
         p_email: email,
@@ -147,6 +156,7 @@ export async function POST(req: Request) {
     )
       return reply('unavailable', 403);
     const order = found.data;
+    if (!pilotGuestMatches(order.email, order.cnpj)) return reply('unavailable', 403);
     if (order.status === 'settled_unclaimed') {
       if (input.action === 'status' || input.action === 'invite_retry') {
         after(() => maybeInviteGuest(order.id, input.action === 'invite_retry'));
@@ -156,7 +166,9 @@ export async function POST(req: Request) {
     if (order.status !== 'pending') return reply('unavailable', 409);
     if (input.action !== 'buy' && input.action !== 'status') return reply('invalid', 400);
     if (!order.payment && input.action === 'status') return reply('reserved');
-    if (!order.payment && process.env.CFISCAL_PIX_SALES !== 'enabled') return reply('closed', 403);
+    if (!order.payment && process.env.CFISCAL_PIX_SALES !== 'pilot') return reply('closed', 403);
+    if (!order.payment && (await currentCustomer())?.id !== process.env.CFISCAL_PILOT_IDENTITY_ID)
+      return reply('unavailable', 403);
     const allowed = await db.rpc('cfiscal_guest_provider_attempt', {
       p_order: order.id,
       p_token_hash: hash(raw),
