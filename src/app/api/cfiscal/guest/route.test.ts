@@ -108,7 +108,7 @@ beforeEach(() => {
   m.copy.mockReturnValue('fake-pix');
   m.read.mockImplementation((table: string) =>
     table === 'cfiscal_guest_orders'
-      ? { data: { order_id: 'local-order' } }
+      ? { data: { order_id: 'local-order', provider_attempts: 0 } }
       : {
           data: {
             id: 'local-order',
@@ -158,7 +158,7 @@ it('reuses an existing order without creating another and exposes no entitlement
   const token = '__Host-cfiscal-guest=' + 'A'.repeat(43);
   m.read.mockImplementation((table: string) =>
     table === 'cfiscal_guest_orders'
-      ? { data: { order_id: 'local-order' } }
+      ? { data: { order_id: 'local-order', provider_attempts: 0 } }
       : {
           data: {
             id: 'local-order',
@@ -178,7 +178,7 @@ it('reuses an existing order without creating another and exposes no entitlement
   expect(m.remote).toHaveBeenCalledWith('ORDSYNTHETIC', 'local-order', 1000);
   m.read.mockImplementation((table: string) =>
     table === 'cfiscal_guest_orders'
-      ? { data: { order_id: 'local-order' } }
+      ? { data: { order_id: 'local-order', provider_attempts: 0 } }
       : {
           data: {
             id: 'local-order',
@@ -195,7 +195,8 @@ it('creates one provider order only after the private reservation, then binds it
   const token = '__Host-cfiscal-guest=' + 'A'.repeat(43);
   let reads = 0;
   m.read.mockImplementation((table: string) => {
-    if (table === 'cfiscal_guest_orders') return { data: { order_id: 'local-order' } };
+    if (table === 'cfiscal_guest_orders')
+      return { data: { order_id: 'local-order', provider_attempts: 0 } };
     if (reads++ === 0)
       return {
         data: {
@@ -241,7 +242,7 @@ it('sends an invitation only after the database admits a settled order and hides
   const token = '__Host-cfiscal-guest=' + 'A'.repeat(43);
   m.read.mockImplementation((table: string) =>
     table === 'cfiscal_guest_orders'
-      ? { data: { order_id: 'local-order' } }
+      ? { data: { order_id: 'local-order', provider_attempts: 0 } }
       : {
           data: {
             id: 'local-order',
@@ -292,7 +293,7 @@ it('when sales are disabled, blocks reservation and creation while preserving ex
   expect(m.create).not.toHaveBeenCalled();
   m.read.mockImplementation((table: string) =>
     table === 'cfiscal_guest_orders'
-      ? { data: { order_id: 'local-order' } }
+      ? { data: { order_id: 'local-order', provider_attempts: 0 } }
       : {
           data: {
             id: 'local-order',
@@ -309,4 +310,39 @@ it('when sales are disabled, blocks reservation and creation while preserving ex
   expect((await (await send({ action: 'recover', cnpj: fields.cnpj })).json()).status).toBe(
     'recovered',
   );
+});
+
+it('holds a previously attempted unbound order for review without requesting payment', async () => {
+  const token = '__Host-cfiscal-guest=' + 'A'.repeat(43);
+  m.read.mockImplementation((table: string) =>
+    table === 'cfiscal_guest_orders'
+      ? { data: { order_id: 'local-order', provider_attempts: 3 } }
+      : {
+          data: {
+            id: 'local-order',
+            identity_id: null,
+            status: 'pending',
+            price_cents: 1000,
+            payment: null,
+            collector: '42',
+          },
+        },
+  );
+  for (const action of ['status', 'buy']) {
+    const response = await send({ action, motor: 'simples' }, token);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ status: 'review' });
+  }
+  expect(m.create).not.toHaveBeenCalled();
+  expect(m.seller).not.toHaveBeenCalled();
+});
+it('does not count motor warming as a provider attempt', async () => {
+  m.ready.mockResolvedValue(false);
+  const response = await send(
+    { action: 'buy', motor: 'simples' },
+    '__Host-cfiscal-guest=' + 'A'.repeat(43),
+  );
+  expect(await response.json()).toEqual({ status: 'warming' });
+  expect(m.reserve).not.toHaveBeenCalled();
+  expect(m.create).not.toHaveBeenCalled();
 });

@@ -132,7 +132,7 @@ export async function POST(req: Request) {
     if (!/^[A-Za-z0-9_-]{43}$/.test(raw)) return reply('unavailable', 403);
     const guest = await db
       .from('cfiscal_guest_orders')
-      .select('order_id')
+      .select('order_id,provider_attempts')
       .eq('token_hash', hash(raw))
       .gt('token_expires_at', new Date().toISOString())
       .maybeSingle();
@@ -155,13 +155,13 @@ export async function POST(req: Request) {
     }
     if (order.status !== 'pending') return reply('unavailable', 409);
     if (input.action !== 'buy' && input.action !== 'status') return reply('invalid', 400);
+    if (
+      !order.payment &&
+      (!Number.isInteger(guest.data.provider_attempts) || guest.data.provider_attempts !== 0)
+    )
+      return reply('review', 409);
     if (!order.payment && input.action === 'status') return reply('reserved');
     if (!order.payment && process.env.CFISCAL_PIX_SALES !== 'enabled') return reply('closed', 403);
-    const allowed = await db.rpc('cfiscal_guest_provider_attempt', {
-      p_order: order.id,
-      p_token_hash: hash(raw),
-    });
-    if (allowed.error || allowed.data !== true) return reply('wait', 429);
     if (!order.payment) {
       if (input.motor !== 'regular' && input.motor !== 'simples') return reply('invalid', 400);
       const choice = await db
@@ -171,6 +171,13 @@ export async function POST(req: Request) {
         .eq('token_hash', hash(raw));
       if (choice.error) throw Error('motor');
       if (!(await rtcReady(input.motor))) return reply('warming', 503);
+    }
+    const allowed = await db.rpc('cfiscal_guest_provider_attempt', {
+      p_order: order.id,
+      p_token_hash: hash(raw),
+    });
+    if (allowed.error || allowed.data !== true) return reply('wait', 429);
+    if (!order.payment) {
       if (await verifySeller(config.token, config.collector)) return reply('not_created', 503);
       const remoteId = await createOrder(order.id, order.email, order.price_cents);
       const bound = await db

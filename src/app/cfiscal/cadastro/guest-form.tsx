@@ -70,6 +70,11 @@ export default function GuestForm() {
           'Preparando o motor fiscal. Acompanhe aqui; o Pix não foi gerado nesta tentativa.',
         );
       }
+      if (result.status === 'review') {
+        return setMessage(
+          'Precisamos conferir a tentativa anterior antes de gerar outro Pix. Não pague novamente; procure o suporte.',
+        );
+      }
       if (result.status === 'void') {
         setPix('');
         setQr('');
