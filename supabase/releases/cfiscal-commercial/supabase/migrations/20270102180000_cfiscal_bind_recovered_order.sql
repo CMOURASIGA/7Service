@@ -19,7 +19,7 @@ revoke all on function public.cfiscal_guest_bind_recovered(uuid,text,text,boolea
 grant execute on function public.cfiscal_guest_bind_recovered(uuid,text,text,boolean) to service_role;
 -- Refuse a new provider request if the mailbox is tied to a blocked identity.
 -- This does not disclose the reason and does not change any identity or membership.
-create function public.cfiscal_guest_delivery_possible(p_order uuid, p_token_hash text)
+create function public.cfiscal_guest_delivery_possible(p_order uuid, p_token_hash text, p_auth_uid uuid)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare v_email text;
 begin
@@ -27,10 +27,11 @@ begin
  join public.cfiscal_guest_orders g on g.order_id=p.id
  where p.id=p_order and p.status='pending' and p.identity_id is null and p.payment is null
  and g.token_hash=p_token_hash and g.token_expires_at>now();
- if v_email is null then return false; end if;
+ if v_email is null or p_auth_uid is null then return false; end if;
  return not exists(select 1 from public.identities i where lower(i.email)=lower(v_email)
-  and i.status not in ('ACTIVE','REMOVED','INVITE_EXPIRED'));
+  and i.status not in ('REMOVED','INVITE_EXPIRED')
+  and (i.status <> 'ACTIVE' or i.auth_user_id is distinct from p_auth_uid));
 end $$;
-revoke all on function public.cfiscal_guest_delivery_possible(uuid,text) from public,anon,authenticated;
-grant execute on function public.cfiscal_guest_delivery_possible(uuid,text) to service_role;
+revoke all on function public.cfiscal_guest_delivery_possible(uuid,text,uuid) from public,anon,authenticated;
+grant execute on function public.cfiscal_guest_delivery_possible(uuid,text,uuid) to service_role;
 commit;

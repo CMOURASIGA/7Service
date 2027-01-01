@@ -103,7 +103,15 @@ beforeEach(() => {
         : 'local-order',
   }));
   m.authRpc.mockResolvedValue({ data: true });
-  m.getUser.mockResolvedValue({ data: { user: { email_confirmed_at: '2027-01-01' } } });
+  m.getUser.mockResolvedValue({
+    data: {
+      user: {
+        id: '00000000-0000-4000-8000-000000000001',
+        email: fields.email,
+        email_confirmed_at: '2027-01-01',
+      },
+    },
+  });
   m.otp.mockResolvedValue({});
   m.invite.mockResolvedValue({});
   m.ready.mockResolvedValue(true);
@@ -411,5 +419,52 @@ it('does not create payment when delivery cannot currently be assured', async ()
   expect(await response.json()).toEqual({ status: 'not_created' });
   expect(m.ready).not.toHaveBeenCalled();
   expect(m.seller).not.toHaveBeenCalled();
+  expect(m.create).not.toHaveBeenCalled();
+});
+
+it('requires verified ownership before checking delivery eligibility or creating a Pix', async () => {
+  const token = '__Host-cfiscal-guest=' + 'A'.repeat(43);
+  for (const user of [
+    null,
+    { email: 'other@example.invalid', email_confirmed_at: '2027-01-01' },
+    { email: fields.email, email_confirmed_at: null },
+  ]) {
+    m.getUser.mockResolvedValueOnce({ data: { user } });
+    const response = await send({ action: 'buy', motor: 'simples' }, token);
+    expect(await response.json()).toEqual({ status: 'verify_email' });
+  }
+  expect(m.reserve).not.toHaveBeenCalledWith('cfiscal_guest_delivery_possible', expect.anything());
+  expect(m.create).not.toHaveBeenCalled();
+});
+it('sends only the mailbox attached to the cookie, returning the same result when limited', async () => {
+  const token = '__Host-cfiscal-guest=' + 'A'.repeat(43);
+  m.read.mockImplementation((table: string) =>
+    table === 'cfiscal_guest_orders'
+      ? { data: { order_id: 'local-order', provider_attempts: 0 } }
+      : {
+          data: {
+            id: 'local-order',
+            email: fields.email,
+            cnpj: fields.cnpj,
+            identity_id: null,
+            status: 'pending',
+            price_cents: 1000,
+            payment: null,
+            collector: '42',
+          },
+        },
+  );
+  m.reserve
+    .mockImplementationOnce(() => ({ data: true }))
+    .mockImplementationOnce(() => ({ data: false }));
+  expect(
+    await (await send({ action: 'verify_email', email: 'other@example.invalid' }, token)).json(),
+  ).toEqual({ status: 'verification_requested' });
+  expect(m.otp).toHaveBeenCalledOnce();
+  expect(m.otp.mock.calls[0][0].email).toBe(fields.email);
+  expect(await (await send({ action: 'verify_email' }, token)).json()).toEqual({
+    status: 'verification_requested',
+  });
+  expect(m.otp).toHaveBeenCalledOnce();
   expect(m.create).not.toHaveBeenCalled();
 });

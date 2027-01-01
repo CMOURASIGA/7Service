@@ -160,6 +160,27 @@ export async function POST(req: Request) {
       return reply('settled');
     }
     if (order.status !== 'pending') return reply('unavailable', 409);
+    if (input.action === 'verify_email') {
+      // Use the reserved mailbox and the existing, rate-limited recovery mechanism.
+      // The same response is returned whether delivery succeeds or is limited.
+      const attempt = await db.rpc('cfiscal_begin_guest_recovery', {
+        p_email: order.email,
+        p_cnpj: order.cnpj,
+      });
+      if (!attempt.error && attempt.data === true) {
+        const auth = await createClient();
+        await auth.auth
+          .signInWithOtp({
+            email: order.email,
+            options: {
+              shouldCreateUser: true,
+              emailRedirectTo: config.origin + '/cfiscal/recover-confirm',
+            },
+          })
+          .catch(() => null);
+      }
+      return reply('verification_requested');
+    }
     if (input.action !== 'buy' && input.action !== 'status') return reply('invalid', 400);
     if (
       !order.payment &&
@@ -201,9 +222,19 @@ export async function POST(req: Request) {
     if (!order.payment && input.action === 'status') return reply('reserved');
     if (!order.payment && process.env.CFISCAL_PIX_SALES !== 'enabled') return reply('closed', 403);
     if (!order.payment) {
+      // A self-declared address is not proof of possession and cannot probe identity state.
+      const auth = await createClient();
+      const verified = await auth.auth.getUser();
+      if (
+        verified.error ||
+        !verified.data.user?.email_confirmed_at ||
+        verified.data.user.email?.toLowerCase() !== order.email.toLowerCase()
+      )
+        return reply('verify_email', 403);
       const eligible = await db.rpc('cfiscal_guest_delivery_possible', {
         p_order: order.id,
         p_token_hash: hash(raw),
+        p_auth_uid: verified.data.user.id,
       });
       // Keep this response generic; never expose identity state.
       if (eligible.error || eligible.data !== true) return reply('not_created', 503);

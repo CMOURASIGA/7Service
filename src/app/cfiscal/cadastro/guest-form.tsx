@@ -36,6 +36,18 @@ export default function GuestForm() {
           );
         return;
       }
+      if (response.ok && result.status === 'verification_requested') {
+        setMessage(
+          'Se o envio estiver disponível, você receberá um link para confirmar o e-mail. Abra-o neste navegador e volte ao pedido. Confira também o spam.',
+        );
+        return;
+      }
+      if (result.status === 'verify_email') {
+        setMessage(
+          'Confirme o e-mail do pedido antes de gerar o Pix. Use o botão de confirmação abaixo.',
+        );
+        return;
+      }
       if (response.ok && result.status === 'recovery_requested') {
         setMessage(
           'Se o envio estiver disponível, você receberá um link para confirmar seu e-mail. Depois, poderá recuperar um pedido do mesmo e-mail e CNPJ. Verifique também o spam.',
@@ -262,9 +274,17 @@ export default function GuestForm() {
       {state === 'reserved' && (
         <section className="space-y-3">
           <p>
-            Cadastro recebido. Confira o e-mail informado: ele será necessário para acessar após o
-            pagamento.
+            Cadastro recebido. Confirme o e-mail informado antes de gerar o Pix. Após abrir o link
+            neste navegador, volte aqui e clique em Gerar Pix.
           </p>
+          <button
+            type="button"
+            className="text-brand-600 underline"
+            disabled={busy}
+            onClick={() => void run('verify_email')}
+          >
+            Enviar link para confirmar meu e-mail
+          </button>
           <label>
             Como apura IBS e CBS?
             <select
