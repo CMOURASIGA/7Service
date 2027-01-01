@@ -3,7 +3,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { after, NextResponse } from 'next/server';
 import { guestSalesReleased } from '@/lib/cfiscal/guest-gate';
 import { database, ledger, settings, validCnpj } from '@/lib/cfiscal/pix';
-import { createOrder, readOrder, copyCode, decision } from '@/lib/cfiscal/pix-orders';
+import {
+  createOrder,
+  readOrder,
+  copyCode,
+  decision,
+  findExistingOrder,
+} from '@/lib/cfiscal/pix-orders';
 import { pixImage } from '@/lib/cfiscal/pix-image';
 import { rtcReady } from '@/lib/cfiscal/rtc-ready';
 import { verifySeller } from '@/lib/cfiscal/seller';
@@ -132,7 +138,7 @@ export async function POST(req: Request) {
     if (!/^[A-Za-z0-9_-]{43}$/.test(raw)) return reply('unavailable', 403);
     const guest = await db
       .from('cfiscal_guest_orders')
-      .select('order_id,provider_attempts')
+      .select('order_id,provider_attempts,created_at')
       .eq('token_hash', hash(raw))
       .gt('token_expires_at', new Date().toISOString())
       .maybeSingle();
@@ -158,11 +164,49 @@ export async function POST(req: Request) {
     if (
       !order.payment &&
       (!Number.isInteger(guest.data.provider_attempts) || guest.data.provider_attempts !== 0)
-    )
-      return reply('review', 409);
+    ) {
+      // No new order is created on this path, including empty or failed searches.
+      const allowed = await db.rpc('cfiscal_guest_provider_attempt', {
+        p_order: order.id,
+        p_token_hash: hash(raw),
+      });
+      if (allowed.error || allowed.data !== true) return reply('wait', 429);
+      const recovered = await findExistingOrder(order.id, order.price_cents, guest.data.created_at);
+      if (!recovered) return reply('review', 409);
+      const state = decision(recovered);
+      const bound = await db.rpc('cfiscal_guest_bind_recovered', {
+        p_order: order.id,
+        p_token_hash: hash(raw),
+        p_payment: recovered.id,
+        p_paid: state === 'paid',
+      });
+      if (bound.error || bound.data !== true) return reply('unavailable', 409);
+      if (state === 'paid') {
+        after(() => maybeInviteGuest(order.id, false));
+        return reply('settled');
+      }
+      if (state === 'void') return reply('void', 409);
+      const pix = copyCode(recovered);
+      return reply(
+        'pending',
+        200,
+        pix
+          ? {
+              pix,
+              qr: pixImage(recovered.transactions.payments?.[0]?.payment_method.qr_code_base64),
+            }
+          : {},
+      );
+    }
     if (!order.payment && input.action === 'status') return reply('reserved');
     if (!order.payment && process.env.CFISCAL_PIX_SALES !== 'enabled') return reply('closed', 403);
     if (!order.payment) {
+      const eligible = await db.rpc('cfiscal_guest_delivery_possible', {
+        p_order: order.id,
+        p_token_hash: hash(raw),
+      });
+      // Keep this response generic; never expose identity state.
+      if (eligible.error || eligible.data !== true) return reply('not_created', 503);
       if (input.motor !== 'regular' && input.motor !== 'simples') return reply('invalid', 400);
       const choice = await db
         .from('cfiscal_guest_orders')
@@ -172,13 +216,15 @@ export async function POST(req: Request) {
       if (choice.error) throw Error('motor');
       if (!(await rtcReady(input.motor))) return reply('warming', 503);
     }
+    // Seller validation is read-only and must not count as a creation attempt.
+    if (!order.payment && (await verifySeller(config.token, config.collector)))
+      return reply('not_created', 503);
     const allowed = await db.rpc('cfiscal_guest_provider_attempt', {
       p_order: order.id,
       p_token_hash: hash(raw),
     });
     if (allowed.error || allowed.data !== true) return reply('wait', 429);
     if (!order.payment) {
-      if (await verifySeller(config.token, config.collector)) return reply('not_created', 503);
       const remoteId = await createOrder(order.id, order.email, order.price_cents);
       const bound = await db
         .from(ledger)

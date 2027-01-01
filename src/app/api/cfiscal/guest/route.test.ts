@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   update: vi.fn(),
   create: vi.fn(),
   remote: vi.fn(),
+  search: vi.fn(),
   copy: vi.fn(),
   ready: vi.fn(),
   seller: vi.fn(),
@@ -62,6 +63,7 @@ vi.mock('@/lib/cfiscal/pix', () => ({
 vi.mock('@/lib/cfiscal/pix-orders', () => ({
   createOrder: m.create,
   readOrder: m.remote,
+  findExistingOrder: m.search,
   copyCode: m.copy,
   decision: () => 'pending',
 }));
@@ -90,12 +92,15 @@ beforeEach(() => {
   vi.stubEnv('CFISCAL_PIX_SALES', 'enabled');
   m.release.mockReturnValue(true);
   m.reserve.mockImplementation((fn: string) => ({
-    data:
-      fn === 'cfiscal_guest_provider_attempt'
-        ? true
-        : fn === 'cfiscal_begin_guest_invite'
-          ? null
-          : 'local-order',
+    data: [
+      'cfiscal_guest_provider_attempt',
+      'cfiscal_guest_bind_recovered',
+      'cfiscal_guest_delivery_possible',
+    ].includes(fn)
+      ? true
+      : fn === 'cfiscal_begin_guest_invite'
+        ? null
+        : 'local-order',
   }));
   m.authRpc.mockResolvedValue({ data: true });
   m.getUser.mockResolvedValue({ data: { user: { email_confirmed_at: '2027-01-01' } } });
@@ -106,6 +111,7 @@ beforeEach(() => {
   m.create.mockResolvedValue('ORDSYNTHETIC');
   m.remote.mockResolvedValue({ transactions: { payments: [] } });
   m.copy.mockReturnValue('fake-pix');
+  m.search.mockResolvedValue(null);
   m.read.mockImplementation((table: string) =>
     table === 'cfiscal_guest_orders'
       ? { data: { order_id: 'local-order', provider_attempts: 0 } }
@@ -220,7 +226,7 @@ it('creates one provider order only after the private reservation, then binds it
 });
 it('does not call provider when the durable rate limit rejects the attempt', async () => {
   m.reserve.mockImplementation((fn: string) => ({
-    data: fn === 'cfiscal_guest_provider_attempt' ? false : 'local-order',
+    data: fn === 'cfiscal_guest_provider_attempt' ? false : true,
   }));
   const response = await send(
     { action: 'buy', motor: 'regular' },
@@ -228,7 +234,6 @@ it('does not call provider when the durable rate limit rejects the attempt', asy
   );
   expect(response.status).toBe(429);
   expect(m.create).not.toHaveBeenCalled();
-  expect(m.seller).not.toHaveBeenCalled();
 });
 
 it('recovers only through the verified session RPC and rotates the private token', async () => {
@@ -316,7 +321,13 @@ it('holds a previously attempted unbound order for review without requesting pay
   const token = '__Host-cfiscal-guest=' + 'A'.repeat(43);
   m.read.mockImplementation((table: string) =>
     table === 'cfiscal_guest_orders'
-      ? { data: { order_id: 'local-order', provider_attempts: 3 } }
+      ? {
+          data: {
+            order_id: 'local-order',
+            provider_attempts: 3,
+            created_at: '2027-01-01T00:00:00Z',
+          },
+        }
       : {
           data: {
             id: 'local-order',
@@ -343,6 +354,62 @@ it('does not count motor warming as a provider attempt', async () => {
     '__Host-cfiscal-guest=' + 'A'.repeat(43),
   );
   expect(await response.json()).toEqual({ status: 'warming' });
-  expect(m.reserve).not.toHaveBeenCalled();
+  expect(m.reserve).not.toHaveBeenCalledWith('cfiscal_guest_provider_attempt', expect.anything());
+  expect(m.create).not.toHaveBeenCalled();
+});
+
+it('recovers a matched existing order with the private checkout and never creates another', async () => {
+  const token = '__Host-cfiscal-guest=' + 'A'.repeat(43);
+  m.read.mockImplementation((table: string) =>
+    table === 'cfiscal_guest_orders'
+      ? {
+          data: {
+            order_id: 'local-order',
+            provider_attempts: 3,
+            created_at: '2027-01-01T00:00:00Z',
+          },
+        }
+      : {
+          data: {
+            id: 'local-order',
+            identity_id: null,
+            status: 'pending',
+            price_cents: 1000,
+            payment: null,
+            collector: '42',
+          },
+        },
+  );
+  m.search.mockResolvedValue({ id: 'ORDSYNTHETIC', transactions: { payments: [] } });
+  const response = await send({ action: 'status' }, token);
+  expect((await response.json()).status).toBe('pending');
+  expect(m.reserve).toHaveBeenCalledWith(
+    'cfiscal_guest_bind_recovered',
+    expect.objectContaining({ p_paid: false }),
+  );
+  expect(m.create).not.toHaveBeenCalled();
+});
+it('does not count failed seller verification as a provider attempt', async () => {
+  m.seller.mockResolvedValue('mismatch');
+  const response = await send(
+    { action: 'buy', motor: 'simples' },
+    '__Host-cfiscal-guest=' + 'A'.repeat(43),
+  );
+  expect((await response.json()).status).toBe('not_created');
+  expect(m.reserve).not.toHaveBeenCalledWith('cfiscal_guest_provider_attempt', expect.anything());
+  expect(m.create).not.toHaveBeenCalled();
+});
+
+it('does not create payment when delivery cannot currently be assured', async () => {
+  m.reserve.mockImplementation((fn: string) => ({
+    data: fn === 'cfiscal_guest_delivery_possible' ? false : true,
+  }));
+  const response = await send(
+    { action: 'buy', motor: 'simples' },
+    '__Host-cfiscal-guest=' + 'A'.repeat(43),
+  );
+  expect(await response.json()).toEqual({ status: 'not_created' });
+  expect(m.ready).not.toHaveBeenCalled();
+  expect(m.seller).not.toHaveBeenCalled();
   expect(m.create).not.toHaveBeenCalled();
 });

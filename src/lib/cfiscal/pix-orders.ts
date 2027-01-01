@@ -74,6 +74,58 @@ export async function readOrder(orderId: string, reference: string, price: numbe
     throw Error('order mismatch');
   return o;
 }
+// A search result is never treated as proof that a new Pix can be created.
+// Only a single independently fetched and fully matched order can be recovered.
+export async function findExistingOrder(reference: string, price: number, createdAt: string) {
+  z.string().uuid().parse(reference);
+  if (!validPrice(price)) throw Error('price');
+  const start = Date.parse(createdAt);
+  const now = Date.now();
+  if (!Number.isFinite(start) || start > now || now - start > 29 * 86400000)
+    throw Error('search window');
+  const params = new URLSearchParams({
+    external_reference: reference,
+    begin_date: new Date(Math.max(0, start - 60000)).toISOString(),
+    end_date: new Date(now).toISOString(),
+    page_size: '100',
+  });
+  const count = z.union([
+    z.number().int().nonnegative(),
+    z.string().regex(/^\d+$/).transform(Number),
+  ]);
+  const pageSchema = z.object({
+    data: z.array(z.object({ id, external_reference: z.string() })).max(100),
+    paging: z.object({ total: count, total_pages: count, offset: count, limit: count }),
+  });
+  const ids = new Set<string>();
+  let expectedTotal: number | undefined;
+  let seen = 0;
+  for (let page = 1; page <= 10; page++) {
+    params.set('page', String(page));
+    const result = pageSchema.parse(await mercado('/v1/orders?' + params.toString()));
+    const { total, total_pages: pages, offset, limit } = result.paging;
+    if (expectedTotal !== undefined && total !== expectedTotal) throw Error('search changed');
+    expectedTotal = total;
+    if (limit !== 100 || offset !== (page - 1) * limit || pages !== Math.ceil(total / limit))
+      throw Error('search pagination');
+    if (result.data.length !== Math.min(limit, Math.max(0, total - offset)))
+      throw Error('search incomplete');
+    seen += result.data.length;
+    for (const order of result.data) {
+      if (order.external_reference !== reference || ids.has(order.id))
+        throw Error('search mismatch');
+      ids.add(order.id);
+    }
+    if (page >= pages) {
+      if (seen !== total || ids.size > 1) throw Error('search ambiguous');
+      if (!ids.size) return null;
+      const remote = await readOrder([...ids][0], reference, price);
+      if (remote.currency !== 'BRL' && remote.currency_id !== 'BRL') throw Error('currency');
+      return remote;
+    }
+  }
+  throw Error('search incomplete');
+}
 export function decision(o: Order) {
   const p = o.transactions.payments?.[0];
   const reversed = [

@@ -72,7 +72,7 @@ export default function GuestForm() {
       }
       if (result.status === 'review') {
         return setMessage(
-          'Precisamos conferir a tentativa anterior antes de gerar outro Pix. Não pague novamente; procure o suporte.',
+          'Ainda não foi possível confirmar o pedido anterior. Consulte novamente mais tarde; não gere nem pague outro Pix. Se precisar, recupere o pedido com o e-mail confirmado ou procure o suporte.',
         );
       }
       if (result.status === 'void') {
