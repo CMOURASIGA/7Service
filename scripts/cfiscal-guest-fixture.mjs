@@ -8,7 +8,7 @@ create function auth.uid() returns uuid language sql as $$select nullif(current_
 create table public.identities(id uuid primary key default gen_random_uuid(),auth_user_id uuid unique,client_id uuid,first_name text,last_name text,email text,status text,activated_at timestamptz); create unique index identity_email_unique on public.identities(lower(email)); create table public.client_memberships(identity_id uuid,client_id uuid);`);
 const root = new URL('../supabase/candidates/', import.meta.url);
 const release = new URL('../supabase/releases/cfiscal-commercial/supabase/migrations/', import.meta.url);
-const versioned = {'cfiscal_pix_preco.sql': '20270101045401_cfiscal_pix_preco.sql', 'cfiscal_pix_claim.sql': '20270101045421_cfiscal_pix_claim.sql', 'cfiscal_guest_orders.sql': '20270101045426_cfiscal_guest_orders.sql', 'cfiscal_guest_recovery.sql': '20270101045431_cfiscal_guest_recovery.sql', 'cfiscal_guest_delivery.sql': '20270101045435_cfiscal_guest_delivery.sql', 'cfiscal_guest_expiry.sql': '20270101045439_cfiscal_guest_expiry.sql', 'cfiscal_guest_recovery_privacy.sql': '20270101045444_cfiscal_guest_recovery_privacy.sql'};
+const versioned = {'cfiscal_pix_preco.sql': '20270101141944_cfiscal_pix_preco.sql', 'cfiscal_pix_claim.sql': '20270101142008_cfiscal_pix_claim.sql', 'cfiscal_guest_orders.sql': '20270101142013_cfiscal_guest_orders.sql', 'cfiscal_guest_recovery.sql': '20270101142017_cfiscal_guest_recovery.sql', 'cfiscal_guest_delivery.sql': '20270101142022_cfiscal_guest_delivery.sql', 'cfiscal_guest_expiry.sql': '20270101142035_cfiscal_guest_expiry.sql', 'cfiscal_guest_recovery_privacy.sql': '20270101142042_cfiscal_guest_recovery_privacy.sql'};
 for (const file of [
   'cfiscal_pix_avulso.sql',
   'cfiscal_pix_preco.sql',

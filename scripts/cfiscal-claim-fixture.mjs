@@ -10,7 +10,7 @@ create table public.identities (id uuid primary key,auth_user_id uuid, email tex
 create table public.client_memberships (identity_id uuid,client_id uuid);`);
 const root = new URL('../supabase/candidates/', import.meta.url);
 const release = new URL('../supabase/releases/cfiscal-commercial/supabase/migrations/', import.meta.url);
-const versioned = {'cfiscal_pix_preco.sql': '20270101045401_cfiscal_pix_preco.sql', 'cfiscal_pix_claim.sql': '20270101045421_cfiscal_pix_claim.sql', 'cfiscal_guest_orders.sql': '20270101045426_cfiscal_guest_orders.sql', 'cfiscal_guest_recovery.sql': '20270101045431_cfiscal_guest_recovery.sql', 'cfiscal_guest_delivery.sql': '20270101045435_cfiscal_guest_delivery.sql', 'cfiscal_guest_expiry.sql': '20270101045439_cfiscal_guest_expiry.sql', 'cfiscal_guest_recovery_privacy.sql': '20270101045444_cfiscal_guest_recovery_privacy.sql'};
+const versioned = {'cfiscal_pix_preco.sql': '20270101141944_cfiscal_pix_preco.sql', 'cfiscal_pix_claim.sql': '20270101142008_cfiscal_pix_claim.sql', 'cfiscal_guest_orders.sql': '20270101142013_cfiscal_guest_orders.sql', 'cfiscal_guest_recovery.sql': '20270101142017_cfiscal_guest_recovery.sql', 'cfiscal_guest_delivery.sql': '20270101142022_cfiscal_guest_delivery.sql', 'cfiscal_guest_expiry.sql': '20270101142035_cfiscal_guest_expiry.sql', 'cfiscal_guest_recovery_privacy.sql': '20270101142042_cfiscal_guest_recovery_privacy.sql'};
 for (const f of ['cfiscal_pix_avulso.sql', 'cfiscal_pix_preco.sql', 'cfiscal_pix_claim.sql'])
   await db.exec(await readFile(new URL(versioned[f] ?? f, versioned[f] ? release : root), 'utf8'));
 const user = '00000000-0000-4000-8000-000000000001',
