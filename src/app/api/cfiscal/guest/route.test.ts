@@ -108,7 +108,9 @@ beforeEach(() => {
           : 'local-order',
   }));
   m.authRpc.mockResolvedValue({ data: true });
-  m.getUser.mockResolvedValue({ data: { user: { email_confirmed_at: '2027-01-01' } } });
+  m.getUser.mockResolvedValue({
+    data: { user: { email_confirmed_at: '2027-01-01', email: 'client@example.invalid' } },
+  });
   m.otp.mockResolvedValue({});
   m.invite.mockResolvedValue({});
   m.ready.mockResolvedValue(true);

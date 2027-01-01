@@ -66,7 +66,11 @@ export async function POST(req: Request) {
       const secret = randomBytes(32).toString('base64url');
       const auth = await createClient();
       const verified = await auth.auth.getUser();
-      if (verified.error || !verified.data.user?.email_confirmed_at)
+      if (
+        verified.error ||
+        !verified.data.user?.email_confirmed_at ||
+        !pilotGuestMatches(verified.data.user.email?.toLowerCase() ?? '', cnpj)
+      )
         return reply('unavailable', 403);
       const { data, error } = await (auth as unknown as SupabaseClient).rpc(
         'cfiscal_recover_guest_order',
