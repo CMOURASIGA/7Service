@@ -8,7 +8,7 @@ create function auth.uid() returns uuid language sql as $$select nullif(current_
 create table public.identities(id uuid primary key default gen_random_uuid(),auth_user_id uuid unique,client_id uuid,first_name text,last_name text,email text,status text,activated_at timestamptz);
 create unique index identity_email_unique on public.identities(lower(email)); create table public.client_memberships(identity_id uuid,client_id uuid);`);
 await db.exec(await readFile('supabase/candidates/cfiscal_pix_avulso.sql','utf8'));
-for (const file of ['20270101141944_cfiscal_pix_preco.sql','20270101142008_cfiscal_pix_claim.sql','20270101142013_cfiscal_guest_orders.sql','20270101142017_cfiscal_guest_recovery.sql','20270101142022_cfiscal_guest_delivery.sql','20270101142035_cfiscal_guest_expiry.sql','20270101142042_cfiscal_guest_recovery_privacy.sql','20270102180000_cfiscal_bind_recovered_order.sql'])
+for (const file of ['20270101141944_cfiscal_pix_preco.sql','20270101142008_cfiscal_pix_claim.sql','20270101142013_cfiscal_guest_orders.sql','20270101142017_cfiscal_guest_recovery.sql','20270101142022_cfiscal_guest_delivery.sql','20270101142035_cfiscal_guest_expiry.sql','20270101142042_cfiscal_guest_recovery_privacy.sql','20270101213515_cfiscal_bind_recovered_order.sql'])
  await db.exec(await readFile('supabase/releases/cfiscal-commercial/supabase/migrations/'+file,'utf8'));
 const hash='a'.repeat(64), other='b'.repeat(64), cnpj='12345678000199';
 const row=(await db.query("select public.cfiscal_reserve_guest_order('owner@example.invalid',$1,'42',$2,'A','B') id",[cnpj,hash])).rows[0];
