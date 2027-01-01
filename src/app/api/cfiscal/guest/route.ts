@@ -20,8 +20,7 @@ const hash = (value: string) => createHash('sha256').update(value, 'utf8').diges
 
 export async function POST(req: Request) {
   try {
-    if (!guestSalesReleased() || process.env.CFISCAL_PIX_SALES !== 'enabled')
-      return reply('closed', 403);
+    if (!guestSalesReleased()) return reply('closed', 403);
     if (
       process.env.VERCEL_ENV !== 'production' ||
       !process.env.CFISCAL_ORIGIN ||
@@ -79,6 +78,7 @@ export async function POST(req: Request) {
       return response;
     }
     if (input.action === 'start') {
+      if (process.env.CFISCAL_PIX_SALES !== 'enabled') return reply('closed', 403);
       if (
         req.headers
           .get('cookie')
@@ -134,6 +134,7 @@ export async function POST(req: Request) {
       .from('cfiscal_guest_orders')
       .select('order_id')
       .eq('token_hash', hash(raw))
+      .gt('token_expires_at', new Date().toISOString())
       .maybeSingle();
     if (guest.error || !guest.data) return reply('unavailable', 403);
     const found = await db.from(ledger).select('*').eq('id', guest.data.order_id).maybeSingle();
@@ -155,6 +156,7 @@ export async function POST(req: Request) {
     if (order.status !== 'pending') return reply('unavailable', 409);
     if (input.action !== 'buy' && input.action !== 'status') return reply('invalid', 400);
     if (!order.payment && input.action === 'status') return reply('reserved');
+    if (!order.payment && process.env.CFISCAL_PIX_SALES !== 'enabled') return reply('closed', 403);
     const allowed = await db.rpc('cfiscal_guest_provider_attempt', {
       p_order: order.id,
       p_token_hash: hash(raw),

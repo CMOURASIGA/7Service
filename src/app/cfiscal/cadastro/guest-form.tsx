@@ -26,7 +26,7 @@ export default function GuestForm() {
       if (action === 'status' && response.status === 403) return;
       if (response.ok && result.status === 'recovery_requested') {
         setMessage(
-          'Se os dados corresponderem a um pedido, enviaremos uma orientação para o e-mail informado. Verifique também o spam.',
+          'Se o envio estiver disponível, você receberá um link para confirmar seu e-mail. Depois, poderá recuperar um pedido do mesmo e-mail e CNPJ. Verifique também o spam.',
         );
         return;
       }

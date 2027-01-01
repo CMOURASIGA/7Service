@@ -4,6 +4,7 @@ const m = vi.hoisted(() => ({
   release: vi.fn(),
   reserve: vi.fn(),
   read: vi.fn(),
+  gt: vi.fn(),
   update: vi.fn(),
   create: vi.fn(),
   remote: vi.fn(),
@@ -42,6 +43,10 @@ vi.mock('@/lib/cfiscal/pix', () => ({
         return this;
       },
       is() {
+        return this;
+      },
+      gt(key: string, value: unknown) {
+        m.gt(key, value);
         return this;
       },
       update(row: object) {
@@ -269,4 +274,39 @@ it('gives the same response whether recovery email is eligible or not and limits
   expect(m.otp).not.toHaveBeenCalled();
   expect(await (await send(fields)).json()).toEqual({ status: 'recovery_requested' });
   expect(m.otp).toHaveBeenCalledOnce();
+});
+
+it('requires the checkout token to be unexpired on the server', async () => {
+  m.read.mockResolvedValueOnce({ data: null });
+  const response = await send({ action: 'status' }, '__Host-cfiscal-guest=' + 'A'.repeat(43));
+  expect(response.status).toBe(403);
+  expect(m.gt).toHaveBeenCalledWith('token_expires_at', expect.any(String));
+  expect(m.create).not.toHaveBeenCalled();
+});
+it('when sales are disabled, blocks reservation and creation while preserving existing payment and recovery', async () => {
+  vi.stubEnv('CFISCAL_PIX_SALES', 'disabled');
+  expect((await send({ action: 'start', ...fields })).status).toBe(403);
+  expect(m.reserve).not.toHaveBeenCalled();
+  const token = '__Host-cfiscal-guest=' + 'A'.repeat(43);
+  expect((await send({ action: 'buy', motor: 'regular' }, token)).status).toBe(403);
+  expect(m.create).not.toHaveBeenCalled();
+  m.read.mockImplementation((table: string) =>
+    table === 'cfiscal_guest_orders'
+      ? { data: { order_id: 'local-order' } }
+      : {
+          data: {
+            id: 'local-order',
+            identity_id: null,
+            status: 'pending',
+            price_cents: 1000,
+            payment: 'ORDSYNTHETIC',
+            collector: '42',
+          },
+        },
+  );
+  expect((await (await send({ action: 'status' }, token)).json()).pix).toBe('fake-pix');
+  expect(m.create).not.toHaveBeenCalled();
+  expect((await (await send({ action: 'recover', cnpj: fields.cnpj })).json()).status).toBe(
+    'recovered',
+  );
 });

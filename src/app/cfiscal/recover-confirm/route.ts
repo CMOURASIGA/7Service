@@ -12,8 +12,7 @@ export async function GET(request: NextRequest) {
   } catch {
     return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
-  if (!guestSalesReleased() || process.env.CFISCAL_PIX_SALES !== 'enabled')
-    return NextResponse.redirect(destination);
+  if (!guestSalesReleased()) return NextResponse.redirect(destination);
   const code = request.nextUrl.searchParams.get('code');
   if (!code) {
     destination.searchParams.set('recuperacao', 'erro');

@@ -90,3 +90,14 @@ it('does not provide a right if claim fails or the paid record is not a guest pu
     .mockResolvedValueOnce({ data: null });
   expect((await POST(request())).status).toBe(404);
 });
+it('delivers a previously settled purchase when new sales are disabled', async () => {
+  vi.stubEnv('CFISCAL_PIX_SALES', 'disabled');
+  m.read
+    .mockResolvedValueOnce({ data: { id: 'order', cnpj: '11222333000181' } })
+    .mockResolvedValueOnce({ data: { motor: 'simples' } });
+  expect(await (await POST(request())).json()).toEqual({
+    cnpj: '11222333000181',
+    motor: 'simples',
+  });
+  expect(m.claim).toHaveBeenCalledOnce();
+});

@@ -24,7 +24,7 @@ export async function GET() {
     .select('id,status,email')
     .eq('auth_user_id', user.id)
     .maybeSingle();
-  if (!identity.error && !identity.data && guestSalesReleased() && process.env.CFISCAL_PIX_SALES === 'enabled') {
+  if (!identity.error && !identity.data && guestSalesReleased()) {
     const prepared = await (auth as unknown as SupabaseClient).rpc('cfiscal_prepare_guest_identity', { p_pending: true });
     if (!prepared.error && prepared.data === true) identity = await createAdminClient().from('identities')
       .select('id,status,email').eq('auth_user_id', user.id).maybeSingle();

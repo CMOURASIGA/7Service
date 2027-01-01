@@ -1,11 +1,7 @@
 import { claimSettled, currentCustomer, database, ledger } from '@/lib/cfiscal/pix';
 import { guestSalesReleased } from '@/lib/cfiscal/guest-gate';
 export async function POST(req: Request) {
-  if (
-    !guestSalesReleased() ||
-    process.env.CFISCAL_PIX_SALES !== 'enabled' ||
-    req.headers.get('origin') !== process.env.CFISCAL_ORIGIN
-  )
+  if (!guestSalesReleased() || req.headers.get('origin') !== process.env.CFISCAL_ORIGIN)
     return new Response(null, { status: 403 });
   const user = await currentCustomer();
   if (!user) return new Response(null, { status: 401 });

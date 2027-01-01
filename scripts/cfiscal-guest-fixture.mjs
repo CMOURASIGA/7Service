@@ -14,6 +14,8 @@ for (const file of [
   'cfiscal_guest_orders.sql',
   'cfiscal_guest_recovery.sql',
   'cfiscal_guest_delivery.sql',
+  'cfiscal_guest_expiry.sql',
+  'cfiscal_guest_recovery_privacy.sql',
 ])
   await db.exec(await readFile(new URL(file, root), 'utf8'));
 const reserve = (email, cnpj, token) =>
@@ -106,6 +108,32 @@ assert.equal(
   true,
 );
 await db.exec('reset role');
+await db.query(
+  "update public.cfiscal_guest_orders set token_expires_at=now()-interval '1 second',provider_last=null where order_id=$1",
+  [id],
+);
+assert.equal(
+  (await db.query('select public.cfiscal_guest_provider_attempt($1,$2) ok', [id, '3'.repeat(64)]))
+    .rows[0].ok,
+  false,
+);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+await db.exec('set role authenticated');
+assert.equal(
+  (await db.query('select public.cfiscal_recover_guest_order($1,$2) ok', [cnpj, 'b'.repeat(64)]))
+    .rows[0].ok,
+  true,
+);
+await db.exec('reset role');
+assert.equal(
+  (
+    await db.query(
+      'select token_expires_at>now() ok from public.cfiscal_guest_orders where order_id=$1',
+      [id],
+    )
+  ).rows[0].ok,
+  true,
+);
 assert.equal(
   (await db.query('select public.cfiscal_guest_provider_attempt($1,$2) ok', [id, 'a'.repeat(64)]))
     .rows[0].ok,
@@ -128,8 +156,49 @@ assert.equal(
       cnpj,
     ])
   ).rows[0].ok,
+  true,
+);
+// The proof email is limited per address even when no order exists.
+await db.query(
+  "update public.cfiscal_recovery_requests set created_at=now()-interval '16 minutes' where email='other@example.invalid'",
+);
+assert.equal(
+  (
+    await db.query('select public.cfiscal_begin_guest_recovery($1,$2) ok', [
+      'other@example.invalid',
+      cnpj,
+    ])
+  ).rows[0].ok,
+  true,
+);
+await db.query(
+  "update public.cfiscal_recovery_requests set created_at=now()-interval '16 minutes' where email='other@example.invalid'",
+);
+assert.equal(
+  (
+    await db.query('select public.cfiscal_begin_guest_recovery($1,$2) ok', [
+      'other@example.invalid',
+      cnpj,
+    ])
+  ).rows[0].ok,
+  true,
+);
+await db.query(
+  "update public.cfiscal_recovery_requests set created_at=now()-interval '16 minutes' where email='other@example.invalid'",
+);
+assert.equal(
+  (
+    await db.query('select public.cfiscal_begin_guest_recovery($1,$2) ok', [
+      'other@example.invalid',
+      cnpj,
+    ])
+  ).rows[0].ok,
   false,
 );
+// Request behavior does not disclose whether an order/account exists.
+await db.exec('set role anon');
+await assert.rejects(() => db.query('select * from public.cfiscal_recovery_requests'));
+await db.exec('reset role');
 // Simulate provider confirmation, then prepare identity only after verified Auth.
 const buyer = '00000000-0000-4000-8000-000000000009';
 const guest = (await reserve('new@example.invalid', '62345678000199', '4'.repeat(64))).rows[0].id;

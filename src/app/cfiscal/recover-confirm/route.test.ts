@@ -35,3 +35,13 @@ it('fails closed if origin is invalid or the code is missing', async () => {
       .status,
   ).toBe(503);
 });
+it('allows verified recovery to finish while new sales are disabled', async () => {
+  vi.stubEnv('CFISCAL_PIX_SALES', 'disabled');
+  m.exchange.mockResolvedValue({ error: null });
+  const response = await GET(
+    new NextRequest('https://untrusted.invalid/cfiscal/recover-confirm?code=fake'),
+  );
+  expect(response.headers.get('location')).toBe(
+    'https://portal.example.invalid/cfiscal/cadastro?recuperacao=confirmada',
+  );
+});

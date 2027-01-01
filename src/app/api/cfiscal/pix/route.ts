@@ -89,7 +89,7 @@ export async function POST(req: Request) {
       return reply('invalid', 400);
     stage = 'identity';
     let customer = await currentCustomer();
-    if (!customer && guestSalesReleased() && process.env.CFISCAL_PIX_SALES === 'enabled') {
+    if (!customer && guestSalesReleased()) {
       if (await prepareGuestIdentity()) customer = await currentCustomer();
     }
     if (!customer) return reply('login', 401);
