@@ -1,7 +1,5 @@
 'use client';
 
-import { guestSalesReleased } from '@/lib/cfiscal/guest-gate';
-
 import Image from 'next/image';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -459,7 +457,9 @@ export default function Fiscal({
           ) : (
             <section className="border-border space-y-4 rounded-2xl border bg-white p-5 shadow-sm sm:p-6">
               <h2 className="text-brand-700 text-lg font-semibold">Identificação</h2>
-              {guestSalesReleased() && <a className="text-brand-600 underline" href="/cfiscal/cadastro">Criar primeiro acesso</a>}
+              <a className="text-brand-600 underline" href="/cfiscal/cadastro">
+                Criar primeiro acesso
+              </a>
               <p className="text-muted font-normal">
                 R$ 10 por novo CNPJ. A verificação de acesso é gratuita.
               </p>

@@ -1,4 +1,4 @@
-// Intentionally closed until payment-to-invitation delivery is fully integrated.
+// Keep the delivery and recovery flow available when new sales are paused.
 export function guestSalesReleased(): boolean {
-  return false;
+  return process.env.CFISCAL_GUEST_FLOW === 'enabled';
 }
