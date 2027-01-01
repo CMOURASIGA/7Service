@@ -5,15 +5,21 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 const field = 'block w-full rounded-lg border p-3';
 const button = 'rounded-lg bg-brand-600 px-5 py-3 font-semibold text-white disabled:opacity-50';
 type State = 'form' | 'reserved' | 'pending' | 'settled';
+type WarmState = 'idle' | 'warming' | 'ready' | 'slow' | 'failed';
 export default function GuestForm() {
   const [state, setState] = useState<State>('form');
   const [motor, setMotor] = useState('regular');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [warm, setWarm] = useState<WarmState>('idle');
   const [pix, setPix] = useState('');
   const [qr, setQr] = useState('');
   const polls = useRef(0);
-  async function run(action: string, data: Record<string, FormDataEntryValue | string> = {}) {
+  async function run(
+    action: string,
+    data: Record<string, FormDataEntryValue | string> = {},
+    silent = false,
+  ) {
     setBusy(true);
     setMessage('');
     try {
@@ -23,7 +29,13 @@ export default function GuestForm() {
         body: JSON.stringify({ ...data, action, motor }),
       });
       const result = await response.json();
-      if (action === 'status' && response.status === 403) return;
+      if (action === 'status' && response.status === 403) {
+        if (!silent)
+          setMessage(
+            'Nenhum pedido foi encontrado nesta sessão. Use a recuperação com o e-mail e CNPJ informados no cadastro.',
+          );
+        return;
+      }
       if (response.ok && result.status === 'recovery_requested') {
         setMessage(
           'Se o envio estiver disponível, você receberá um link para confirmar seu e-mail. Depois, poderá recuperar um pedido do mesmo e-mail e CNPJ. Verifique também o spam.',
@@ -37,6 +49,12 @@ export default function GuestForm() {
       }
       if (response.ok && ['reserved', 'pending', 'settled'].includes(result.status)) {
         setState(result.status);
+        if (action === 'status' && result.status === 'reserved')
+          setMessage('Cadastro encontrado. Ainda não há Pix gerado para este pedido.');
+        if (action === 'status' && result.status === 'pending' && !result.pix)
+          setMessage(
+            'Pedido encontrado. Aguarde a disponibilização do Pix e consulte novamente; não faça outro cadastro.',
+          );
         if (typeof result.pix === 'string') setPix(result.pix);
         if (
           typeof result.qr === 'string' &&
@@ -45,6 +63,12 @@ export default function GuestForm() {
         )
           setQr(result.qr);
         return;
+      }
+      if (result.status === 'warming') {
+        setWarm('warming');
+        return setMessage(
+          'Preparando o motor fiscal. Acompanhe aqui; o Pix não foi gerado nesta tentativa.',
+        );
       }
       if (result.status === 'void') {
         setPix('');
@@ -71,7 +95,7 @@ export default function GuestForm() {
   }
   useEffect(() => {
     // No payment is created on page load.
-    const timer = setTimeout(() => void run('status'), 0);
+    const timer = setTimeout(() => void run('status', {}, true), 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -84,6 +108,54 @@ export default function GuestForm() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, busy]);
+  useEffect(() => {
+    if (warm !== 'warming' || state !== 'reserved') return;
+    const controller = new AbortController();
+    const waits = [8000, 12000, 16000, 20000, 25000, 30000, 30000, 30000];
+    let timer: ReturnType<typeof setTimeout>;
+    let attempt = 0;
+    const check = async () => {
+      try {
+        const response = await fetch('/api/cfiscal/pix', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'wake', motor }),
+          signal: controller.signal,
+        });
+        const result = await response.json();
+        if (controller.signal.aborted) return;
+        if (response.ok && result.ready === true) {
+          setWarm('ready');
+          setMessage('Motor fiscal pronto. Clique em Gerar Pix para continuar.');
+        } else if (response.status === 503 && result.status === 'warming') {
+          attempt += 1;
+          if (attempt >= waits.length) {
+            setWarm('slow');
+            setMessage(
+              'O motor está demorando mais que o esperado. Nenhum Pix foi gerado nesta tentativa.',
+            );
+          } else timer = setTimeout(check, waits[attempt]);
+        } else {
+          setWarm('failed');
+          setMessage(
+            'Não foi possível verificar o motor fiscal. Nenhum Pix foi gerado nesta tentativa.',
+          );
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setWarm('failed');
+          setMessage(
+            'Não foi possível verificar o motor fiscal. Nenhum Pix foi gerado nesta tentativa.',
+          );
+        }
+      }
+    };
+    timer = setTimeout(check, waits[0]);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [warm, state, motor]);
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     void run('start', Object.fromEntries(new FormData(e.currentTarget)));
@@ -119,7 +191,14 @@ export default function GuestForm() {
           </label>
           <label>
             Como apura IBS e CBS?
-            <select className={field} value={motor} onChange={(e) => setMotor(e.target.value)}>
+            <select
+              className={field}
+              value={motor}
+              onChange={(e) => {
+                setWarm('idle');
+                setMotor(e.target.value);
+              }}
+            >
               <option value="regular">Regime regular</option>
               <option value="simples">Simples Nacional</option>
             </select>
@@ -183,14 +262,34 @@ export default function GuestForm() {
           </p>
           <label>
             Como apura IBS e CBS?
-            <select className={field} value={motor} onChange={(e) => setMotor(e.target.value)}>
+            <select
+              className={field}
+              value={motor}
+              onChange={(e) => {
+                setWarm('idle');
+                setMotor(e.target.value);
+              }}
+            >
               <option value="regular">Regime regular</option>
               <option value="simples">Simples Nacional</option>
             </select>
           </label>
-          <button className={button} disabled={busy} onClick={() => void run('buy')}>
-            Gerar Pix de R$ 10
+          <button
+            className={button}
+            disabled={busy || warm === 'warming' || warm === 'slow' || warm === 'failed'}
+            onClick={() => void run('buy')}
+          >
+            {warm === 'warming' ? 'Preparando motor fiscal…' : 'Gerar Pix de R$ 10'}
           </button>
+          {(warm === 'slow' || warm === 'failed') && (
+            <button
+              type="button"
+              className="text-brand-600 underline"
+              onClick={() => setWarm('warming')}
+            >
+              Verificar motor novamente
+            </button>
+          )}
         </section>
       )}
       {state === 'pending' && (
