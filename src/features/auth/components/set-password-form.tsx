@@ -42,9 +42,20 @@ export function SetPasswordForm({ mode }: { mode: 'invite' | 'recovery' }) {
       });
       return;
     }
+    const inviteFragment = mode === 'invite' ? new URLSearchParams(window.location.hash.slice(1)) : null;
     const supabase = createClient();
     let mounted = true;
     async function validateSession() {
+      if (inviteFragment?.has('access_token')) {
+        const access_token = inviteFragment.get('access_token') || '';
+        const refresh_token = inviteFragment.get('refresh_token') || '';
+        const imported = refresh_token ? await supabase.auth.setSession({ access_token, refresh_token }) : { error: true };
+        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+        if (imported.error) {
+          if (mounted) { setValidSession(false); setReady(true); }
+          return;
+        }
+      }
       // Browser client processes token fragments returned by Supabase Auth,
       // as well as a server-established session from /auth/confirm.
       const {
@@ -85,7 +96,7 @@ export function SetPasswordForm({ mode }: { mode: 'invite' | 'recovery' }) {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [mode]);
 
   async function verifyEmailCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -178,6 +189,18 @@ export function SetPasswordForm({ mode }: { mode: 'invite' | 'recovery' }) {
       return;
     }
     if (mode === 'invite') {
+      try {
+        const first = await fetch('/api/cfiscal/first-access', { method: 'POST' });
+        if (first.ok) {
+          const data = await first.json();
+          if (/^\d{14}$/.test(data.cnpj) && ['regular', 'simples'].includes(data.motor)) {
+            sessionStorage.setItem('cfiscal.selection', JSON.stringify({ cnpj: data.cnpj, motor: data.motor }));
+            router.replace('/cfiscal/area');
+            router.refresh();
+            return;
+          }
+        }
+      } catch { /* Existing Access onboarding remains available. */ }
       // Keep the verified customer session and open the restricted product
       // catalog. No administrative access and no product entitlement inferred.
       router.replace('/meus-sistemas');

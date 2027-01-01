@@ -1,11 +1,14 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomBytes } from 'node:crypto';
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { guestSalesReleased } from '@/lib/cfiscal/guest-gate';
 import { database, ledger, settings, validCnpj } from '@/lib/cfiscal/pix';
 import { createOrder, readOrder, copyCode, decision } from '@/lib/cfiscal/pix-orders';
 import { pixImage } from '@/lib/cfiscal/pix-image';
 import { rtcReady } from '@/lib/cfiscal/rtc-ready';
 import { verifySeller } from '@/lib/cfiscal/seller';
+import { maybeInviteGuest } from '@/lib/cfiscal/guest-invite';
+import { createClient } from '@/lib/supabase/server';
 
 const cookie = '__Host-cfiscal-guest';
 const reply = (status: string, code = 200, extra: object = {}) =>
@@ -29,6 +32,52 @@ export async function POST(req: Request) {
     const input = await req.json();
     const config = settings();
     const db = database();
+    if (input.action === 'recovery_email') {
+      const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+      const cnpj = typeof input.cnpj === 'string' ? input.cnpj.replace(/[./ -]/g, '') : '';
+      if (email.length > 254 || !/^[^\s@*]+@[^\s@]+\.[^\s@]+$/.test(email) || !validCnpj(cnpj))
+        return reply('invalid', 400);
+      const attempt = await db.rpc('cfiscal_begin_guest_recovery', {
+        p_email: email,
+        p_cnpj: cnpj,
+      });
+      if (!attempt.error && attempt.data === true) {
+        const auth = await createClient();
+        await auth.auth
+          .signInWithOtp({
+            email,
+            options: {
+              shouldCreateUser: true,
+              emailRedirectTo: config.origin + '/cfiscal/recover-confirm',
+            },
+          })
+          .catch(() => null);
+      }
+      return reply('recovery_requested');
+    }
+    if (input.action === 'recover') {
+      const cnpj = typeof input.cnpj === 'string' ? input.cnpj.replace(/[./ -]/g, '') : '';
+      if (!validCnpj(cnpj)) return reply('invalid', 400);
+      const secret = randomBytes(32).toString('base64url');
+      const auth = await createClient();
+      const verified = await auth.auth.getUser();
+      if (verified.error || !verified.data.user?.email_confirmed_at)
+        return reply('unavailable', 403);
+      const { data, error } = await (auth as unknown as SupabaseClient).rpc(
+        'cfiscal_recover_guest_order',
+        { p_cnpj: cnpj, p_token_hash: hash(secret) },
+      );
+      if (error || data !== true) return reply('unavailable', 403);
+      const response = reply('recovered');
+      response.cookies.set(cookie, secret, {
+        secure: true,
+        httpOnly: true,
+        sameSite: 'strict',
+        path: '/',
+        maxAge: 86400,
+      });
+      return response;
+    }
     if (input.action === 'start') {
       if (
         req.headers
@@ -97,7 +146,12 @@ export async function POST(req: Request) {
     )
       return reply('unavailable', 403);
     const order = found.data;
-    if (order.status === 'settled_unclaimed') return reply('settled');
+    if (order.status === 'settled_unclaimed') {
+      if (input.action === 'status' || input.action === 'invite_retry') {
+        after(() => maybeInviteGuest(order.id, input.action === 'invite_retry'));
+      }
+      return reply('settled');
+    }
     if (order.status !== 'pending') return reply('unavailable', 409);
     if (input.action !== 'buy' && input.action !== 'status') return reply('invalid', 400);
     if (!order.payment && input.action === 'status') return reply('reserved');
@@ -108,6 +162,12 @@ export async function POST(req: Request) {
     if (allowed.error || allowed.data !== true) return reply('wait', 429);
     if (!order.payment) {
       if (input.motor !== 'regular' && input.motor !== 'simples') return reply('invalid', 400);
+      const choice = await db
+        .from('cfiscal_guest_orders')
+        .update({ motor: input.motor })
+        .eq('order_id', order.id)
+        .eq('token_hash', hash(raw));
+      if (choice.error) throw Error('motor');
       if (!(await rtcReady(input.motor))) return reply('warming', 503);
       if (await verifySeller(config.token, config.collector)) return reply('not_created', 503);
       const remoteId = await createOrder(order.id, order.email, order.price_cents);

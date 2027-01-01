@@ -1,6 +1,6 @@
 'use client';
 import Image from 'next/image';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 const field = 'block w-full rounded-lg border p-3';
 const button = 'rounded-lg bg-brand-600 px-5 py-3 font-semibold text-white disabled:opacity-50';
@@ -12,6 +12,7 @@ export default function GuestForm() {
   const [message, setMessage] = useState('');
   const [pix, setPix] = useState('');
   const [qr, setQr] = useState('');
+  const polls = useRef(0);
   async function run(action: string, data: Record<string, FormDataEntryValue | string> = {}) {
     setBusy(true);
     setMessage('');
@@ -23,6 +24,17 @@ export default function GuestForm() {
       });
       const result = await response.json();
       if (action === 'status' && response.status === 403) return;
+      if (response.ok && result.status === 'recovery_requested') {
+        setMessage(
+          'Se os dados corresponderem a um pedido, enviaremos uma orientação para o e-mail informado. Verifique também o spam.',
+        );
+        return;
+      }
+      if (response.ok && result.status === 'recovered') {
+        setState('reserved');
+        setTimeout(() => void run('status'), 0);
+        return;
+      }
       if (response.ok && ['reserved', 'pending', 'settled'].includes(result.status)) {
         setState(result.status);
         if (typeof result.pix === 'string') setPix(result.pix);
@@ -63,6 +75,15 @@ export default function GuestForm() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (state !== 'pending' || busy || polls.current >= 20) return;
+    const timer = setTimeout(() => {
+      polls.current += 1;
+      void run('status');
+    }, 15000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, busy]);
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     void run('start', Object.fromEntries(new FormData(e.currentTarget)));
@@ -108,6 +129,52 @@ export default function GuestForm() {
           </button>
         </form>
       )}
+      {state === 'form' && (
+        <section className="space-y-3">
+          <p>
+            Já possui conta?{' '}
+            <a className="text-brand-600 underline" href="/cfiscal/consulta">
+              Entre no Access
+            </a>{' '}
+            e volte aqui para recuperar um pedido com o e-mail confirmado.
+          </p>
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run('recover', Object.fromEntries(new FormData(e.currentTarget)));
+            }}
+          >
+            <label>
+              CNPJ do pedido existente
+              <input className={field} name="cnpj" required inputMode="numeric" maxLength={18} />
+            </label>
+            <button type="submit" className="text-brand-600 underline" disabled={busy}>
+              Recuperar pedido com minha conta
+            </button>
+          </form>
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run('recovery_email', Object.fromEntries(new FormData(e.currentTarget)));
+            }}
+          >
+            <p>Sem acesso à conta? Peça um link para confirmar seu e-mail e recuperar o pedido.</p>
+            <label>
+              E-mail do pedido
+              <input className={field} name="email" type="email" maxLength={254} required />
+            </label>
+            <label>
+              CNPJ informado no pedido
+              <input className={field} name="cnpj" inputMode="numeric" maxLength={18} required />
+            </label>
+            <button type="submit" className="text-brand-600 underline" disabled={busy}>
+              Enviar orientação de recuperação
+            </button>
+          </form>
+        </section>
+      )}
       {state === 'reserved' && (
         <section className="space-y-3">
           <p>
@@ -142,9 +209,24 @@ export default function GuestForm() {
         </section>
       )}
       {state === 'settled' && (
-        <p role="status">
-          Pagamento confirmado. A etapa de convite e primeiro acesso ainda precisa ser concluída.
-        </p>
+        <section className="space-y-3" role="status">
+          <p>
+            Pagamento confirmado. Se já possui conta, entre com o e-mail informado. Caso contrário,
+            verifique seu e-mail para ativar o acesso.
+          </p>
+          <a className="text-brand-600 underline" href="/cfiscal/consulta">
+            Entrar ou verificar acesso
+          </a>
+          <button
+            className="text-brand-600 block underline"
+            disabled={busy}
+            type="button"
+            onClick={() => void run('invite_retry')}
+          >
+            Solicitar novamente a orientação de acesso
+          </button>
+          <p>Uma nova solicitação fica disponível após 15 minutos, sujeita a limite.</p>
+        </section>
       )}
       {(state !== 'form' || message) && (
         <button

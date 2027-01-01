@@ -1,3 +1,4 @@
+import { maybeInviteGuest } from '@/lib/cfiscal/guest-invite';
 import { database, deliver, ledger, settings } from '@/lib/cfiscal/pix';
 import { verifyMercadoPagoOrderWebhook } from '@/lib/cfiscal/order-webhook';
 import { decision, readOrder } from '@/lib/cfiscal/pix-orders';
@@ -69,6 +70,7 @@ export async function POST(req: Request) {
           .select('id')
           .maybeSingle();
         if (settled.error || !settled.data) return new Response(null, { status: 503 });
+        await maybeInviteGuest(order.id);
       }
     } else if (
       state === 'pending' &&
@@ -77,6 +79,8 @@ export async function POST(req: Request) {
     ) {
       return new Response(null, { status: 503 });
     }
+    if (state === 'paid' && order.status === 'settled_unclaimed' && !order.identity_id)
+      await maybeInviteGuest(order.id);
     return new Response(null, { status: 200 });
   } catch {
     return new Response(null, { status: 503 });

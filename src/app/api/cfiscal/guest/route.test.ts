@@ -10,14 +10,30 @@ const m = vi.hoisted(() => ({
   copy: vi.fn(),
   ready: vi.fn(),
   seller: vi.fn(),
+  invite: vi.fn(),
+  authRpc: vi.fn(),
+  otp: vi.fn(),
+  getUser: vi.fn(),
+  inviteGuest: vi.fn(),
+}));
+vi.mock('next/server', async (original) => ({
+  ...(await original<typeof import('next/server')>()),
+  after: (callback: () => unknown) => callback(),
+}));
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => ({
+    rpc: m.authRpc,
+    auth: { signInWithOtp: m.otp, getUser: m.getUser },
+  }),
 }));
 vi.mock('@/lib/cfiscal/guest-gate', () => ({ guestSalesReleased: m.release }));
 vi.mock('@/lib/cfiscal/pix', () => ({
   ledger: 'ledger',
   validCnpj: (v: string) => /^\d{14}$/.test(v),
-  settings: () => ({ collector: '42', token: 'synthetic' }),
+  settings: () => ({ collector: '42', token: 'synthetic', origin: 'https://example.invalid' }),
   database: () => ({
     rpc: m.reserve,
+    auth: { admin: { inviteUserByEmail: m.invite } },
     from: (table: string) => ({
       select() {
         return this;
@@ -45,6 +61,7 @@ vi.mock('@/lib/cfiscal/pix-orders', () => ({
   decision: () => 'pending',
 }));
 vi.mock('@/lib/cfiscal/rtc-ready', () => ({ rtcReady: m.ready }));
+vi.mock('@/lib/cfiscal/guest-invite', () => ({ maybeInviteGuest: m.inviteGuest }));
 vi.mock('@/lib/cfiscal/seller', () => ({ verifySeller: m.seller }));
 const origin = 'https://example.invalid';
 const fields = {
@@ -68,8 +85,17 @@ beforeEach(() => {
   vi.stubEnv('CFISCAL_PIX_SALES', 'enabled');
   m.release.mockReturnValue(true);
   m.reserve.mockImplementation((fn: string) => ({
-    data: fn === 'cfiscal_guest_provider_attempt' ? true : 'local-order',
+    data:
+      fn === 'cfiscal_guest_provider_attempt'
+        ? true
+        : fn === 'cfiscal_begin_guest_invite'
+          ? null
+          : 'local-order',
   }));
+  m.authRpc.mockResolvedValue({ data: true });
+  m.getUser.mockResolvedValue({ data: { user: { email_confirmed_at: '2027-01-01' } } });
+  m.otp.mockResolvedValue({});
+  m.invite.mockResolvedValue({});
   m.ready.mockResolvedValue(true);
   m.seller.mockResolvedValue(null);
   m.create.mockResolvedValue('ORDSYNTHETIC');
@@ -197,4 +223,50 @@ it('does not call provider when the durable rate limit rejects the attempt', asy
   expect(response.status).toBe(429);
   expect(m.create).not.toHaveBeenCalled();
   expect(m.seller).not.toHaveBeenCalled();
+});
+
+it('recovers only through the verified session RPC and rotates the private token', async () => {
+  m.authRpc.mockResolvedValueOnce({ data: false }).mockResolvedValueOnce({ data: true });
+  expect((await send({ action: 'recover', cnpj: fields.cnpj })).status).toBe(403);
+  const recovered = await send({ action: 'recover', cnpj: fields.cnpj });
+  expect((await recovered.json()).status).toBe('recovered');
+  expect(recovered.headers.get('set-cookie')).toMatch(/^__Host-cfiscal-guest=/);
+});
+it('sends an invitation only after the database admits a settled order and hides account state', async () => {
+  const token = '__Host-cfiscal-guest=' + 'A'.repeat(43);
+  m.read.mockImplementation((table: string) =>
+    table === 'cfiscal_guest_orders'
+      ? { data: { order_id: 'local-order' } }
+      : {
+          data: {
+            id: 'local-order',
+            identity_id: null,
+            status: 'settled_unclaimed',
+            payment: 'ORDSYNTHETIC',
+            price_cents: 1000,
+            collector: '42',
+          },
+        },
+  );
+  m.reserve.mockImplementation((fn: string) => ({
+    data: fn === 'cfiscal_begin_guest_invite' ? fields.email : true,
+  }));
+  const response = await send({ action: 'status' }, token);
+  expect(await response.json()).toEqual({ status: 'settled' });
+  expect(m.inviteGuest).toHaveBeenCalledExactlyOnceWith('local-order', false);
+});
+
+it('gives the same response whether recovery email is eligible or not and limits mail through SQL', async () => {
+  m.reserve
+    .mockImplementationOnce(() => ({ data: false }))
+    .mockImplementationOnce(() => ({ data: true }));
+  const fields = {
+    action: 'recovery_email',
+    email: 'owner@example.invalid',
+    cnpj: '12345678000199',
+  };
+  expect(await (await send(fields)).json()).toEqual({ status: 'recovery_requested' });
+  expect(m.otp).not.toHaveBeenCalled();
+  expect(await (await send(fields)).json()).toEqual({ status: 'recovery_requested' });
+  expect(m.otp).toHaveBeenCalledOnce();
 });

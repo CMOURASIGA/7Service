@@ -1,9 +1,11 @@
+import { guestSalesReleased } from '@/lib/cfiscal/guest-gate';
 import { verifySeller } from '@/lib/cfiscal/seller';
 import { pixImage } from '@/lib/cfiscal/pix-image';
 import { createOrder, readOrder, copyCode } from '@/lib/cfiscal/pix-orders';
 import { rtcReady } from '@/lib/cfiscal/rtc-ready';
 import {
   claimSettled,
+  prepareGuestIdentity,
   currentCustomer,
   database,
   ledger,
@@ -86,7 +88,10 @@ export async function POST(req: Request) {
     )
       return reply('invalid', 400);
     stage = 'identity';
-    const customer = await currentCustomer();
+    let customer = await currentCustomer();
+    if (!customer && guestSalesReleased() && process.env.CFISCAL_PIX_SALES === 'enabled') {
+      if (await prepareGuestIdentity()) customer = await currentCustomer();
+    }
     if (!customer) return reply('login', 401);
     if (customer.email.toLowerCase() !== email) return reply('account', 403);
     stage = 'ledger_read';

@@ -76,6 +76,12 @@ export async function currentCustomer() {
   return data;
 }
 
+export async function prepareGuestIdentity(): Promise<boolean> {
+  const client = (await createClient()) as unknown as SupabaseClient;
+  const { data, error } = await client.rpc('cfiscal_prepare_guest_identity', { p_pending: false });
+  return !error && data === true;
+}
+
 export async function claimSettled(id: string): Promise<boolean> {
   const client = (await createClient()) as unknown as SupabaseClient;
   const { data, error } = await client.rpc('cfiscal_claim_settled_order', { p_order: id });

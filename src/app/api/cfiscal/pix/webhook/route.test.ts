@@ -9,6 +9,7 @@ const mock = vi.hoisted(() => ({
   update: vi.fn(),
   config: { collector: '42', applicationId: '55', secret: 'synthetic-hmac-only' },
 }));
+vi.mock('@/lib/cfiscal/guest-invite', () => ({ maybeInviteGuest: vi.fn() }));
 vi.mock('@/lib/cfiscal/pix', () => ({
   settings: () => mock.config,
   mercado: mock.remote,

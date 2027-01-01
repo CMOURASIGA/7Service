@@ -1,5 +1,7 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { guestSalesReleased } from '@/lib/cfiscal/guest-gate';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
@@ -17,11 +19,16 @@ export async function GET() {
   const headers = { 'Cache-Control': 'private, no-store, max-age=0' };
   if (result.error || !user || !user.email_confirmed_at)
     return NextResponse.json({ eligible: false }, { status: 403, headers });
-  const identity = await createAdminClient()
+  let identity = await createAdminClient()
     .from('identities')
     .select('id,status,email')
     .eq('auth_user_id', user.id)
     .maybeSingle();
+  if (!identity.error && !identity.data && guestSalesReleased() && process.env.CFISCAL_PIX_SALES === 'enabled') {
+    const prepared = await (auth as unknown as SupabaseClient).rpc('cfiscal_prepare_guest_identity', { p_pending: true });
+    if (!prepared.error && prepared.data === true) identity = await createAdminClient().from('identities')
+      .select('id,status,email').eq('auth_user_id', user.id).maybeSingle();
+  }
   if (identity.error || !identity.data ||
       identity.data.email.toLowerCase() !== user.email?.toLowerCase())
     return NextResponse.json({ eligible: false }, { status: 403, headers });
