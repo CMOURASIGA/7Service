@@ -76,6 +76,7 @@ beforeEach(() => {
     VERCEL_ENV: 'production',
     CFISCAL_ORIGIN: origin,
     CFISCAL_PIX_SALES: 'pilot',
+    CFISCAL_GUEST_FLOW: '',
     CFISCAL_PILOT_IDENTITY_ID: pilotId,
     CFISCAL_PILOT_CNPJ: cnpj,
   }))
